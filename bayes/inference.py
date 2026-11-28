@@ -1,0 +1,79 @@
+"""Small helpers that let the package run on ArviZ 0.x and on ArviZ 1.x.
+
+ArviZ 1.0 replaced ``InferenceData`` by an ``xarray.DataTree``. A group such as ``idata.posterior`` is then a tree node
+and not a ``Dataset``, ``az.InferenceData`` is only a name for the tree, the pointwise scores of ``az.loo`` are called
+``elpd_i``, and ``az.compare`` has no ``ic`` argument, renames its columns and rounds its table. These helpers hide the
+difference so that the models, the notebooks and the figures of the series read the same on both.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import arviz as az
+import numpy as np
+import pandas as pd
+import xarray as xr
+
+
+def dataset(idata: Any, group: str = "posterior") -> xr.Dataset:
+    """One group of a fit as an ``xarray.Dataset``, whatever the version of ArviZ.
+
+    Args:
+        idata: Inference data of a fit.
+        group: Name of the group, such as ``"posterior"`` or ``"prior"``.
+
+    Returns:
+        The group as a dataset, on which ``stack`` and the other dataset methods work.
+    """
+    node = getattr(idata, group)
+    return getattr(node, "dataset", node)
+
+
+def make(**groups: xr.Dataset) -> Any:
+    """Inference data from named datasets, for tests and for summaries computed outside a sampler.
+
+    Args:
+        **groups: Datasets keyed by group name, such as ``posterior=...``.
+
+    Returns:
+        An ``InferenceData`` under ArviZ 0.x and a ``DataTree`` under ArviZ 1.x.
+    """
+    if int(az.__version__.split(".")[0]) < 1:
+        constructor: Any = az.InferenceData  # the keyword groups are not in the stubs' signature
+        return constructor(**groups)
+    return xr.DataTree.from_dict(dict(groups))
+
+
+def pointwise_elpd(result: Any) -> np.ndarray:
+    """The leave-one-out score of each observation from the result of ``az.loo(..., pointwise=True)``.
+
+    Args:
+        result: The object that ``az.loo`` returned.
+
+    Returns:
+        One score per observation (``loo_i`` in ArviZ 0.x, ``elpd_i`` in 1.x).
+    """
+    scores = result.loo_i if hasattr(result, "loo_i") else result.elpd_i
+    return np.asarray(scores, dtype=float).ravel()
+
+
+def compare_loo(fits: dict[str, Any]) -> pd.DataFrame:
+    """Leave-one-out comparison of fitted models, in the layout that the notebooks have always printed.
+
+    Args:
+        fits: Fits with the log likelihood stored, keyed by model name.
+
+    Returns:
+        One row per model, best first, with ``elpd_loo`` (expected log predictive density), ``p_loo`` (effective number
+        of parameters), ``elpd_diff`` (how far the model falls behind the best, never negative) and ``dse`` (the
+        standard error of that difference). The numbers are not rounded, whichever version of ArviZ computed them.
+    """
+    if int(az.__version__.split(".")[0]) < 1:
+        legacy: dict[str, Any] = {"ic": "loo"}  # 0.x names the criterion; the 1.x signature has no such argument
+        return pd.DataFrame(az.compare(fits, **legacy)[["elpd_loo", "p_loo", "elpd_diff", "dse"]])
+    digits: dict[str, Any] = {"round_to": 6}  # 1.x rounds to the standard error unless told how many digits
+    table = pd.DataFrame(az.compare(fits, **digits))
+    return pd.DataFrame(
+        {"elpd_loo": table["elpd"], "p_loo": table["p"], "elpd_diff": table["elpd_diff"].abs(), "dse": table["dse"]}
+    )

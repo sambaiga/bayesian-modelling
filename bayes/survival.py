@@ -115,11 +115,11 @@ def weibull_remaining_life(alpha: np.ndarray | float, beta: np.ndarray | float, 
         raise ValueError("the shape and the scale must be positive")
     if np.any(age < 0):
         raise ValueError("an age cannot be negative")
-    s = 1.0 + 1.0 / alpha
+    order = 1.0 + 1.0 / alpha
     x = (age / beta) ** alpha
     # exp(x) * Gamma(s, x) = Gamma(s) * exp(x) * Q(s, x); the product is stable through the log of the regularised Q
     with np.errstate(divide="ignore"):
-        log_tail = special.gammaln(s) + x + np.log(special.gammaincc(s, x))
+        log_tail = special.gammaln(order) + x + np.log(special.gammaincc(order, x))
     return beta * np.exp(log_tail) - age
 
 

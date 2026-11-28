@@ -16,6 +16,8 @@ import pymc as pm
 from scipy.special import expit
 from sklearn.preprocessing import StandardScaler
 
+from bayes.inference import dataset, pointwise_elpd
+
 POOLING = ("partial", "complete", "none")
 CEILING = 1.1  # state of health is divided by this, so that it stays inside the open unit interval
 CYCLE_UNIT = 1000.0  # cycles are counted in thousands, which keeps the rate near one
@@ -207,7 +209,7 @@ def cell_parameters(
     Returns:
         Arrays ``alpha``, ``rate``, ``amplitude``, ``phi`` and, with diagnostics, ``beta``, one row per draw.
     """
-    posterior = idata.posterior.stack(sample=("chain", "draw"))
+    posterior = dataset(idata).stack(sample=("chain", "draw"))
     chosen = generator.choice(posterior.sizes["sample"], size=min(count, posterior.sizes["sample"]), replace=False)
     posterior = posterior.isel(sample=chosen)
     size = posterior.sizes["sample"]
@@ -459,7 +461,7 @@ def loo_by_cell(fits: dict[str, az.InferenceData], cells: np.ndarray) -> pd.Data
     rows = []
     for method, idata in fits.items():
         result = az.loo(idata, pointwise=True)
-        scores = np.asarray(result.loo_i)
+        scores = pointwise_elpd(result)
         if scores.shape[0] != cells.shape[0]:
             raise ValueError("there must be one cell for each observation")
         shapes = np.asarray(result.pareto_k)
