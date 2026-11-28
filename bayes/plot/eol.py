@@ -30,7 +30,7 @@ from lets_plot import (
 import numpy as np
 import pandas as pd
 
-from .hierarchy import label, tint
+from .hierarchy import label, peak, tint
 from .theme import GREY, INK, SLATE, canvas, site_theme
 
 
@@ -73,7 +73,7 @@ def stops(table: pd.DataFrame, stop: float, colours: dict[str, str]):  # noqa: A
         + geom_point(aes("time", "cell", color="colour"), data=seen, size=3.2)
         + geom_point(aes("time", "cell"), data=hidden, color=INK, shape=21, fill="white", size=3.2, stroke=1.0)
         + geom_vline(xintercept=stop, color=SLATE, linetype="dashed", size=0.6)
-        + label(pd.DataFrame({"x": [stop + 25], "y": [order[0]], "label": ["Test stops"]}), SLATE, size=5.0)
+        + label(pd.DataFrame({"x": [stop + 60], "y": [order[0]], "label": ["Test stops"]}), SLATE, size=5.0)
         + scale_color_manual(values=colours)
         + scale_y_discrete(limits=order[::-1])
         + scale_x_continuous(limits=[0, float(rows["eol"].max()) * 1.05], breaks=[0, 500, 1000, 1500])
@@ -97,11 +97,11 @@ def prior_lifetimes(prior: np.ndarray, observed: np.ndarray, colour: str):  # no
     """
     low, high = np.percentile(prior, [1.0, 96.0])
     trimmed = pd.DataFrame({"value": prior[(prior >= low) & (prior <= high)]})
-    top = float(np.max(np.histogram(trimmed["value"], bins=40, density=True)[0]))
+    mode, top = peak(trimmed["value"].to_numpy())
     points = pd.DataFrame({"x": np.asarray(observed, float), "y": 0.0})
     names = pd.DataFrame(
         {
-            "x": [float(np.median(trimmed["value"])), float(np.median(observed))],
+            "x": [mode, float(np.median(observed))],
             "y": [top * 1.08, top * 0.12],
             "label": ["Prior", "Observed"],
         }
@@ -135,7 +135,8 @@ def survival_bands(bands: pd.DataFrame, table: pd.DataFrame, stop: float, colour
     seen = table[table["event"]].assign(y=-0.04)
     middle = bands.reset_index(drop=True).assign(distance=lambda rows: (rows["median"] - 0.5).abs())
     names = middle.loc[middle.groupby("chemistry")["distance"].idxmin()]
-    names = names.assign(x=names["cycle"] + 40, y=names["median"], label=names["chemistry"])
+    stagger = names["chemistry"].map({name: index for index, name in enumerate(colours)})
+    names = names.assign(x=names["cycle"] + 40, y=names["median"] + (0.5 - stagger) * 0.1, label=names["chemistry"])
     plot = (
         ggplot(bands, aes("cycle"))
         + geom_vline(xintercept=stop, color=SLATE, linetype="dashed", size=0.6)
@@ -143,9 +144,10 @@ def survival_bands(bands: pd.DataFrame, table: pd.DataFrame, stop: float, colour
         + scale_fill_manual(values={name: tint(colour, 0.75) for name, colour in colours.items()})
         + geom_line(aes(y="median", group="chemistry", color="chemistry"), size=1.2)
         + scale_color_manual(values=colours)
-        + geom_point(aes("eol", "y", color="CellType"), data=seen, size=2.6)
         + label(names, INK, size=5.4)
     )
+    if len(seen):  # a layer with no rows would fall back to the data of the plot
+        plot += geom_point(aes("eol", "y", color="CellType"), data=seen, size=2.6)
     return (
         plot
         + scale_x_continuous(limits=[0, float(bands["cycle"].max()) + 260], breaks=[0, 500, 1000, 1500, 2000])
@@ -161,28 +163,37 @@ def paths(  # noqa: ANN201
     observed: pd.DataFrame,
     table: pd.DataFrame,
     stop: float,
-    colour: str,
+    chemistry: str,
+    colours: dict[str, str],
     loss: float = 20.0,
 ):
     """Fitted loss paths of one chemistry with the measurements seen and not seen, and the observed end of life.
 
     Args:
-        curves: Rows with ``cell``, ``cycle`` and ``median`` for the cells of one chemistry.
-        observed: Rows with ``cell``, ``cycle`` and ``loss`` for the same cells, every measurement.
-        table: Rows with ``cell`` and ``eol`` for the same cells.
+        curves: Rows with ``cell``, ``cycle`` and ``median`` for every cell.
+        observed: Rows with ``cell``, ``cycle`` and ``loss`` for every cell, every measurement.
+        table: Rows with ``cell``, ``CellType`` and ``eol`` for every cell.
         stop: The cycle at which the test stopped.
-        colour: Colour of the chemistry.
+        chemistry: The chemistry to draw.
+        colours: Colour of each chemistry.
         loss: The loss in points that defines the end of life.
 
     Returns:
         The figure.
     """
-    seen = observed[observed["cycle"] <= stop]
-    unseen = observed[observed["cycle"] > stop]
-    before, after = curves[curves["cycle"] <= stop], curves[curves["cycle"] >= stop]
-    ends = table.assign(y=loss)
-    top = loss * 1.6
-    return (
+    colour = colours[chemistry]
+    own = table[table["CellType"] == chemistry]
+    cells = set(own["cell"])
+    curves, observed = curves[curves["cell"].isin(cells)], observed[observed["cell"].isin(cells)]
+    top, reach = loss * 1.6, 1500.0  # what lies beyond the axes is cut here, so that nothing is dropped silently
+    observed = observed[(observed["loss"] <= top) & (observed["cycle"] <= reach)]
+    curves = curves[(curves["median"] <= top) & (curves["cycle"] <= reach)]
+    seen, unseen = observed[observed["cycle"] <= stop], observed[observed["cycle"] > stop]
+    running = set(own.loc[own["eol"] > stop, "cell"])
+    before = curves[curves["cycle"] <= stop]
+    after = curves[(curves["cycle"] >= stop) & curves["cell"].isin(running)]  # only a running cell has a future
+    ends = own.assign(y=loss)
+    plot = (
         ggplot()
         + geom_hline(yintercept=loss, color=SLATE, linetype="dotted", size=0.5)
         + geom_vline(xintercept=stop, color=SLATE, linetype="dashed", size=0.6)
@@ -191,10 +202,14 @@ def paths(  # noqa: ANN201
             aes("cycle", "loss", group="cell"), data=seen, color=INK, shape=21, fill="white", size=0.9, stroke=0.4
         )
         + geom_line(aes("cycle", "median", group="cell"), data=before, color=colour, size=1.0)
-        + geom_line(aes("cycle", "median", group="cell"), data=after, color=colour, size=0.9, linetype="dashed")
         + geom_point(aes("eol", "y"), data=ends, color=INK, shape=23, fill="white", size=3.0, stroke=0.9)
+    )
+    if len(after):  # a chemistry whose cells have all crossed has no future to draw
+        plot += geom_line(aes("cycle", "median", group="cell"), data=after, color=colour, size=0.9, linetype="dashed")
+    return (
+        plot
         + scale_y_continuous(limits=[-2, top], breaks=[0, 10, 20, 30])
-        + scale_x_continuous(limits=[0, 1500], breaks=[0, 500, 1000, 1500])
+        + scale_x_continuous(limits=[0, reach], breaks=[0, 500, 1000, 1500])
         + labs(x="Cycle", y="Capacity lost (points of state of health)")
         + site_theme()
         + canvas(440, 300)

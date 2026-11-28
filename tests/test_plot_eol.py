@@ -66,17 +66,18 @@ def test_survival_bands_name_each_chemistry_and_mark_the_crossings_seen():
     assert "<svg" in inline_svg(eol.survival_bands(pd.concat(rows, ignore_index=True), table(), 650, COLOURS))
 
 
-def test_paths_separate_what_was_seen_from_what_was_not():
+def test_paths_draw_one_chemistry_and_separate_what_was_seen_from_what_was_not():
     cycles = np.arange(8, 1500, 8, dtype=float)
-    observed = pd.DataFrame({"cell": "A_1", "cycle": cycles, "loss": 20.0 * (cycles / 530.0) ** 2})
-    curves = pd.DataFrame({"cell": "A_1", "cycle": cycles, "median": 20.0 * (cycles / 560.0) ** 2})
-    one = table().query("cell == 'A_1'")
-    spec = eol.paths(curves, observed, one, 650, COLOURS["A"]).as_dict()
+    cells = ["A_1", "B_1"]
+    observed = pd.concat([pd.DataFrame({"cell": cell, "cycle": cycles, "loss": cycles / 50.0}) for cell in cells])
+    curves = pd.concat([pd.DataFrame({"cell": cell, "cycle": cycles, "median": cycles / 55.0}) for cell in cells])
+    spec = eol.paths(curves, observed, table(), 650, "A", COLOURS).as_dict()
     counts = sorted(
         len(layer["data"]["loss"]) for layer in spec["layers"] if "data" in layer and "loss" in layer["data"]
     )
-    assert counts == sorted([int((cycles <= 650).sum()), int((cycles > 650).sum())])  # seen and unseen split the data
-    assert "<svg" in inline_svg(eol.paths(curves, observed, one, 650, COLOURS["A"]))
+    assert counts == sorted([int((cycles <= 650).sum()), int((cycles > 650).sum())])  # only cell A_1, split at the stop
+    assert sorted(spec["layers"][-1]["data"]["cell"]) == ["A_1", "A_2"]  # the observed end of life of both A cells
+    assert "<svg" in inline_svg(eol.paths(curves, observed, table(), 650, "B", COLOURS))
 
 
 def test_intervals_cut_a_long_interval_at_the_edge_and_keep_the_observed_end_of_life():
@@ -131,3 +132,40 @@ def test_survival_bands_of_a_fitted_model_fall_with_the_cycle(tmp_path):
     for _, group in bands.groupby("chemistry"):
         assert group["median"].iloc[0] == pytest.approx(1.0) and np.all(np.diff(group["median"]) <= 0)
         assert (group["lower"] <= group["median"]).all() and (group["median"] <= group["upper"]).all()
+
+
+def test_survival_bands_draw_when_the_test_has_seen_no_crossing():
+    cycles = np.linspace(0, 2000, 41)
+    bands = pd.concat(
+        [
+            pd.DataFrame(
+                {
+                    "chemistry": name,
+                    "cycle": cycles,
+                    "median": np.exp(-((cycles / 1800.0) ** 3)),
+                    "lower": 0.2,
+                    "upper": 1.0,
+                }
+            )
+            for name in ("A", "B")
+        ],
+        ignore_index=True,
+    )
+    none_seen = survival.truncate(table().assign(eol=[530.0, 600.0, 700.0, 1400.0]), 100)
+    assert not none_seen["event"].any()
+    assert "<svg" in inline_svg(eol.survival_bands(bands, none_seen, 100, COLOURS))
+
+
+def test_paths_draw_a_dashed_future_only_for_cells_that_are_still_running():
+    cycles = np.arange(8, 1500, 8, dtype=float)
+    cells = ("B_1", "B_2", "A_1")
+    observed = pd.concat([pd.DataFrame({"cell": c, "cycle": cycles, "loss": cycles / 50.0}) for c in cells])
+    curves = pd.concat([pd.DataFrame({"cell": c, "cycle": cycles, "median": cycles / 55.0}) for c in cells])
+    spec = eol.paths(curves, observed, table(), 650, "B", COLOURS).as_dict()
+    dashed = [layer for layer in spec["layers"] if layer["geom"] == "line" and layer.get("linetype") == "dashed"]
+    assert len(dashed) == 1 and set(dashed[0]["data"]["cell"]) == {"B_1", "B_2"}  # both B cells run on at 650
+    assert min(dashed[0]["data"]["cycle"]) >= 650
+    none_running = eol.paths(curves, observed, table(), 650, "A", COLOURS)  # both A cells have crossed
+    assert "<svg" in inline_svg(none_running)
+    layers = none_running.as_dict()["layers"]
+    assert not [layer for layer in layers if layer["geom"] == "line" and layer.get("linetype") == "dashed"]

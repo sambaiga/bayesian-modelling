@@ -22,6 +22,40 @@ from bayes import degradation, survival
 from bayes.regression import hierarchical as hier
 
 
+def weibull_fit(table: pd.DataFrame, stop: float, cache: Path, config: dict, seed: int = 0):  # noqa: ANN201
+    """The Weibull model fitted to the records of a test that stops at a cycle, read from the cache when it is there.
+
+    Args:
+        table: The output of :func:`bayes.survival.end_of_life`.
+        stop: The cycle at which the test stops.
+        cache: Folder of the stored fits.
+        config: ``draws``, ``tune``, ``chains`` and optionally ``target_accept`` of the sampler.
+        seed: Seed of the sampler, added to the stop.
+
+    Returns:
+        The inference data of the fit.
+    """
+    model = survival.weibull_model(survival.truncate(table, stop))
+    return hier.sample(model, cache / f"weibull-{int(stop)}.nc", seed=seed + int(stop), **config)
+
+
+def path_fit(frame: pd.DataFrame, stop: float, cache: Path, config: dict, seed: int = 0):  # noqa: ANN201
+    """The path model fitted to the measurements up to a stop, read from the cache when it is there.
+
+    Args:
+        frame: Rows with ``cell``, ``CellType``, ``cycle`` and ``soh`` for every cell.
+        stop: The cycle at which the test stops.
+        cache: Folder of the stored fits.
+        config: ``draws``, ``tune``, ``chains`` and optionally ``target_accept`` of the sampler.
+        seed: Seed of the sampler, added to the stop.
+
+    Returns:
+        The inference data of the fit.
+    """
+    model = degradation.path_model(frame[frame["cycle"] <= stop])
+    return hier.sample(model, cache / f"path-{int(stop)}.nc", seed=seed + int(stop), **config)
+
+
 def weibull_predictions(
     table: pd.DataFrame, stop: float, cache: Path, config: dict, seed: int = 0, draws: int = 4000
 ) -> pd.DataFrame:
@@ -40,9 +74,7 @@ def weibull_predictions(
         cell is running.
     """
     records = survival.truncate(table, stop)
-    idata = hier.sample(
-        survival.weibull_model(records), cache / f"weibull-{int(stop)}.nc", seed=seed + int(stop), **config
-    )
+    idata = weibull_fit(table, stop, cache, config, seed)
     alpha = idata.posterior["alpha"].stack(s=("chain", "draw")).to_numpy()
     beta = idata.posterior["beta_chem"].stack(s=("chain", "draw"))
     generator = np.random.default_rng(seed)
@@ -76,8 +108,7 @@ def path_predictions(
         The draws, one column for each running cell, and a frame with ``cell`` and ``dropped``, the share of draws at or
         below the stop.
     """
-    seen = frame[frame["cycle"] <= stop]
-    idata = hier.sample(degradation.path_model(seen), cache / f"path-{int(stop)}.nc", seed=seed + int(stop), **config)
+    idata = path_fit(frame, stop, cache, config, seed)
     crossings = degradation.cell_crossings(idata, loss)
     running = table.loc[table["eol"] > stop, "cell"].tolist()
     columns, dropped = {}, []
@@ -117,3 +148,66 @@ def score_predictions(
             {"cell": cell, "CellType": actual.loc[cell, "CellType"], "eol": float(actual.loc[cell, "eol"]), **scores}
         )
     return pd.DataFrame(rows)
+
+
+def summarise(scores: pd.DataFrame) -> pd.DataFrame:
+    """Average the scores of the running cells for each method and stop.
+
+    Args:
+        scores: Rows from :func:`score_predictions` with ``method`` and ``stop`` added.
+
+    Returns:
+        One row for each stop and method with ``cells`` (the number of running cells), ``median_error`` (the median
+        absolute error of the median prediction, in cycles), ``bias`` (the mean signed error), ``coverage`` (the share
+        of intervals that hold the end of life), ``interval`` (the mean interval score) and ``pinball`` (the mean
+        loss of the rated life).
+    """
+    scored = scores.assign(absolute=scores["error"].abs())
+    return (
+        scored.groupby(["stop", "method"], sort=True)
+        .agg(
+            cells=("cell", "size"),
+            median_error=("absolute", "median"),
+            bias=("error", "mean"),
+            coverage=("covered", "mean"),
+            interval=("interval", "mean"),
+            pinball=("pinball", "mean"),
+        )
+        .reset_index()
+    )
+
+
+def run(
+    frame: pd.DataFrame,
+    table: pd.DataFrame,
+    stops: tuple[float, ...],
+    cache: Path,
+    config: dict,
+    seed: int = 0,
+    level: float = 0.9,
+    tau: float = 0.1,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """Fit both methods at every stop and score their predictions of the cells that are still running.
+
+    Args:
+        frame: Rows with ``cell``, ``CellType``, ``cycle`` and ``soh`` for the path model.
+        table: The output of :func:`bayes.survival.end_of_life`, from every cycle of every cell.
+        stops: The cycles at which the test stops.
+        cache: Folder of the stored fits.
+        config: ``draws``, ``tune``, ``chains`` and optionally ``target_accept`` of the sampler.
+        seed: Seed of the samplers and of the conditional draws.
+        level: Coverage of the central interval.
+        tau: Quantile of the rated life.
+
+    Returns:
+        The scores of every running cell with ``method`` and ``stop``, and the share of the path draws that fell at or
+        below the stop, with ``cell``, ``dropped`` and ``stop``.
+    """
+    scores, dropped = [], []
+    for stop in stops:
+        weibull = weibull_predictions(table, stop, cache, config, seed)
+        path, lost = path_predictions(frame, table, stop, cache, config, seed)
+        for method, draws in (("Weibull", weibull), ("Path", path)):
+            scores.append(score_predictions(draws, table, level, tau).assign(method=method, stop=stop))
+        dropped.append(lost.assign(stop=stop))
+    return pd.concat(scores, ignore_index=True), pd.concat(dropped, ignore_index=True)

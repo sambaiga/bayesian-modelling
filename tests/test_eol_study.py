@@ -60,3 +60,48 @@ def test_score_predictions_gives_one_row_for_each_cell_with_the_observed_end_of_
     assert scored["covered"].iloc[0] == 1.0 and scored["error"].iloc[0] == pytest.approx(15.0, abs=1.0)
     padded = pd.DataFrame({cell: np.concatenate([np.linspace(truth - 50, truth + 80, 201), [np.nan] * 20])})
     assert eol_study.score_predictions(padded, table)["median"].iloc[0] == pytest.approx(scored["median"].iloc[0])
+
+
+def test_summarise_averages_each_method_at_each_stop():
+    rows = pd.DataFrame(
+        {
+            "cell": ["a", "b", "a", "b"],
+            "stop": [500, 500, 500, 500],
+            "method": ["Path", "Path", "Weibull", "Weibull"],
+            "error": [-10.0, 30.0, 100.0, -300.0],
+            "covered": [1.0, 0.0, 1.0, 1.0],
+            "interval": [20.0, 60.0, 90.0, 110.0],
+            "pinball": [5.0, 7.0, 10.0, 30.0],
+        }
+    )
+    out = eol_study.summarise(rows).set_index("method")
+    assert out.loc["Path", "median_error"] == pytest.approx(20.0) and out.loc["Path", "bias"] == pytest.approx(10.0)
+    assert out.loc["Weibull", "median_error"] == pytest.approx(200.0) and out.loc["Weibull", "bias"] == pytest.approx(
+        -100.0
+    )
+    assert (
+        out.loc["Path", "coverage"] == 0.5 and out.loc["Weibull", "pinball"] == 20.0 and out.loc["Path", "cells"] == 2
+    )
+
+
+def test_fits_are_read_from_the_cache_on_a_repeat(tmp_path):
+    table = survival.end_of_life(cells())
+    stop = float(table["eol"].median())
+    first = eol_study.weibull_fit(table, stop, tmp_path, TINY)
+    again = eol_study.weibull_fit(table, stop, tmp_path, TINY)
+    assert float(first.posterior["alpha"].mean()) == float(again.posterior["alpha"].mean())
+    assert (tmp_path / f"weibull-{int(stop)}.nc").exists()
+
+
+def test_run_scores_both_methods_at_every_stop_and_reports_what_the_path_dropped(tmp_path):
+    frame = cells()
+    table = survival.end_of_life(frame)
+    low, high = float(table["eol"].min()) + 1.0, float(table["eol"].median())
+    scores, dropped = eol_study.run(frame, table, (low, high), tmp_path, TINY)
+    assert set(scores["method"]) == {"Weibull", "Path"} and set(scores["stop"]) == {low, high}
+    for stop in (low, high):
+        running = set(table.loc[table["eol"] > stop, "cell"])
+        for method in ("Weibull", "Path"):
+            assert set(scores[(scores["stop"] == stop) & (scores["method"] == method)]["cell"]) == running
+        assert set(dropped[dropped["stop"] == stop]["cell"]) == running
+    assert scores["covered"].isin([0.0, 1.0]).all()

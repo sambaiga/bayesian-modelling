@@ -116,3 +116,18 @@ def path_bands(idata, cycles: np.ndarray, level: float = 0.9, draws: int = 1000,
         lower, median, upper = np.quantile(paths, [margin, 0.5, 1.0 - margin], axis=0)
         rows.append(pd.DataFrame({"cell": cell, "cycle": cycles, "median": median, "lower": lower, "upper": upper}))
     return pd.concat(rows, ignore_index=True)
+
+
+def observed_loss(frame: pd.DataFrame, cell: str = "cell") -> pd.DataFrame:
+    """The measured loss of every cell, 100 minus the state of health, for plotting against the fitted paths.
+
+    Args:
+        frame: Rows with the cell column, ``cycle`` and ``soh`` in percent.
+        cell: Name of the cell column.
+
+    Returns:
+        Rows with ``cell``, ``cycle`` and ``loss``.
+    """
+    return pd.DataFrame(
+        {"cell": frame[cell].to_numpy(), "cycle": frame["cycle"].to_numpy(), "loss": 100.0 - frame["soh"].to_numpy()}
+    )

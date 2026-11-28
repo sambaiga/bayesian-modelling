@@ -135,3 +135,10 @@ def test_path_bands_follow_the_true_path_of_a_synthetic_cell(tmp_path):
     assert mine["median"].to_numpy() == pytest.approx(truth, rel=0.1)
     assert (mine["lower"] <= mine["median"]).all() and (mine["median"] <= mine["upper"]).all()
     assert np.all(np.diff(mine["median"]) > 0)  # the loss only grows
+
+
+def test_observed_loss_is_one_hundred_minus_the_state_of_health():
+    frame = synthetic()
+    out = degradation.observed_loss(frame)
+    assert list(out.columns) == ["cell", "cycle", "loss"] and len(out) == len(frame)
+    assert out["loss"].to_numpy() == pytest.approx(100.0 - frame["soh"].to_numpy())
