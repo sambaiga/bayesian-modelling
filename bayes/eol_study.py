@@ -121,7 +121,7 @@ def path_predictions(
     padded = {
         cell: np.pad(values, (0, longest - len(values)), constant_values=np.nan) for cell, values in columns.items()
     }
-    return pd.DataFrame(padded), pd.DataFrame(dropped, columns=["cell", "dropped"])
+    return pd.DataFrame(padded), pd.DataFrame(dropped).reindex(columns=["cell", "dropped"])
 
 
 def score_predictions(

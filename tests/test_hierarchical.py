@@ -6,6 +6,7 @@ import pytest
 from sklearn.preprocessing import StandardScaler
 import xarray as xr
 
+from bayes import inference
 from bayes.regression import hierarchical as hier
 
 FEATURES = ["a", "b"]
@@ -42,14 +43,14 @@ def scaler(frame: pd.DataFrame) -> StandardScaler:
     return StandardScaler().fit(frame[FEATURES])
 
 
-def posterior(**variables) -> az.InferenceData:
+def posterior(**variables):  # noqa: ANN201
     """Inference data with chain and draw dimensions, for the tests of the posterior summaries."""
     data = {}
     for name, (dims, values) in variables.items():
         values = np.asarray(values, dtype=float)
         data[name] = (("chain", "draw", *dims), np.broadcast_to(values, (2, 50, *values.shape)).copy())
     coords = {"chemistry": ["X", "Y"], "cell": ["X0", "Y0"], "feature": FEATURES}
-    return az.InferenceData(posterior=xr.Dataset(data, coords=coords))
+    return inference.make(posterior=xr.Dataset(data, coords=coords))
 
 
 def test_state_of_health_stays_inside_the_open_unit_interval():
@@ -213,7 +214,7 @@ def test_the_prior_of_the_precision_is_an_argument(frame, scaler):
 def test_prior_posterior_gives_the_prior_once_and_the_posterior_for_each_chemistry():
     levels = {name: (("chemistry",), [1.0, 2.0]) for name in hier.PRIOR_LEVELS}
     fit = posterior(**levels, phi=((), 1500.0))
-    prior = az.InferenceData(
+    prior = inference.make(
         prior=xr.Dataset(
             {
                 **{name: (("chain", "draw", "chemistry"), np.zeros((1, 100, 2))) for name in hier.PRIOR_LEVELS},
@@ -251,10 +252,14 @@ def test_sensitivity_draws_keep_the_setting_and_the_chemistry_of_each_draw():
 def test_loo_by_cell_sums_to_the_total_of_the_fit_and_checks_the_length():
     generator = np.random.default_rng(0)
     log_likelihood = generator.normal(-1.0, 0.3, size=(2, 200, 6))
-    idata = az.from_dict(posterior={"mu": generator.normal(size=(2, 200))}, log_likelihood={"y": log_likelihood})
+    idata = inference.make(
+        posterior=xr.Dataset({"mu": (("chain", "draw"), generator.normal(size=(2, 200)))}),
+        log_likelihood=xr.Dataset({"y": (("chain", "draw", "obs"), log_likelihood)}),
+    )
     cells = np.array(["a", "a", "a", "b", "b", "b"])
     table = hier.loo_by_cell({"model": idata}, cells)
     assert set(table["cell"]) == {"a", "b"}
-    assert table["elpd"].sum() == pytest.approx(float(az.loo(idata).elpd_loo))
+    total = az.loo(idata)
+    assert table["elpd"].sum() == pytest.approx(float(total.elpd_loo if hasattr(total, "elpd_loo") else total.elpd))
     with pytest.raises(ValueError, match="one cell for each observation"):
         hier.loo_by_cell({"model": idata}, cells[:5])
