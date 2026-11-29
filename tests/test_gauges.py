@@ -41,3 +41,34 @@ def test_monthly_totals_keep_only_months_with_nearly_every_day():
     out = gauges.monthly_totals(pd.concat([full, short]))
     assert out.index.tolist() == [pd.Timestamp("2001-01-01")] and out.iloc[0] == 31.0
     assert np.isfinite(out).all()
+
+
+class Reply:
+    """A stand-in for an HTTP response."""
+
+    def __init__(self, text: str, ok: bool = True) -> None:
+        self.text, self.ok = text, ok
+
+    def raise_for_status(self) -> None:
+        if not self.ok:
+            raise RuntimeError("HTTP error")
+
+
+def test_the_loaders_parse_what_the_server_returns_and_stop_on_an_error(monkeypatch):
+    from bayes.climate import load
+
+    seen = []
+    monkeypatch.setattr(
+        load.requests,
+        "get",
+        lambda url, timeout: seen.append((url, timeout)) or Reply(record(2001, 2, {1: (125, " ")})),
+    )
+    rain = load.gauge("TZ000063862", timeout=7)
+    assert rain.tolist() == [12.5] and seen == [
+        ("https://www.ncei.noaa.gov/pub/data/ghcn/daily/all/TZ000063862.dly", 7)
+    ]
+    monkeypatch.setattr(load.requests, "get", lambda url, timeout: Reply("", ok=False))
+    with pytest.raises(RuntimeError):
+        load.gauge("TZ000063862")
+    with pytest.raises(RuntimeError):
+        load.fetch_index("https://example.org/index")

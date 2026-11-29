@@ -9,7 +9,6 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
-import requests
 
 ONI_URL = "https://psl.noaa.gov/data/correlation/oni.data"
 DMI_URL = "https://psl.noaa.gov/gcos_wgsp/Timeseries/Data/dmi.had.long.data"
@@ -64,21 +63,6 @@ def preseason_mean(monthly: pd.DataFrame, months: tuple[int, ...] = PRESEASON_MO
     counts = subset.groupby("year")["value"].count()
     complete = counts.index[counts == len(months)]
     return subset[subset["year"].isin(complete)].groupby("year")["value"].mean()
-
-
-def fetch(url: str, timeout: int = 60) -> pd.DataFrame:
-    """Download and parse one monthly index.
-
-    Args:
-        url: Address of the file.
-        timeout: Seconds to wait.
-
-    Returns:
-        The output of :func:`parse_monthly`.
-    """
-    response = requests.get(url, timeout=timeout)
-    response.raise_for_status()
-    return parse_monthly(response.text)
 
 
 def standardise(values: np.ndarray, reference: np.ndarray) -> np.ndarray:

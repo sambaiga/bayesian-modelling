@@ -97,12 +97,12 @@ def reliability_points(probability: np.ndarray, event: np.ndarray, edges: np.nda
     which = np.digitize(probability, edges) - 1
     rows = [
         {
-            "forecast": probability[which == i].mean(),
-            "observed": event[which == i].mean(),
-            "count": int((which == i).sum()),
+            "forecast": probability[which == group].mean(),
+            "observed": event[which == group].mean(),
+            "count": int((which == group).sum()),
         }
-        for i in range(len(edges) - 1)
-        if (which == i).any()
+        for group in range(len(edges) - 1)
+        if (which == group).any()
     ]
     return pd.DataFrame(rows).reindex(columns=["forecast", "observed", "count"])
 

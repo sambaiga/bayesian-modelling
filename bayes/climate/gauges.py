@@ -8,7 +8,6 @@ would look dry.
 from __future__ import annotations
 
 import pandas as pd
-import requests
 
 GHCN_URL = "https://www.ncei.noaa.gov/pub/data/ghcn/daily/all/{station}.dly"
 STATIONS = {"Dodoma": "TZ000063862", "Iringa": "TZ000063887", "Ruvuma": "TZ000063962"}  # Ruvuma: the Songea gauge
@@ -41,21 +40,6 @@ def parse_daily(text: str, element: str = "PRCP") -> pd.Series:
                 continue
             values.append(value / 10.0)
     return pd.Series(values, index=pd.DatetimeIndex(dates), name="gauge", dtype=float).sort_index()
-
-
-def fetch(station: str, timeout: int = 60) -> pd.Series:
-    """Download one station and parse its daily rainfall.
-
-    Args:
-        station: The station identifier.
-        timeout: Seconds to wait.
-
-    Returns:
-        The output of :func:`parse_daily`.
-    """
-    response = requests.get(GHCN_URL.format(station=station), timeout=timeout)
-    response.raise_for_status()
-    return parse_daily(response.text)
 
 
 def coverage(rain: pd.Series, first: int, last: int) -> pd.Series:

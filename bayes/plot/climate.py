@@ -21,6 +21,8 @@ from lets_plot import (
     geom_tile,
     geom_vline,
     ggplot,
+    guide_legend,
+    guides,
     labs,
     scale_color_manual,
     scale_fill_gradient,
@@ -202,10 +204,15 @@ def value(frame: pd.DataFrame, subject: str):  # noqa: ANN201
 
     Returns:
         The figure.
+
+    Raises:
+        ValueError: If more than two other methods are drawn, since colour does not identify them reliably.
     """
     names = list(dict.fromkeys(frame["method"]))
     others = [name for name in names if name != subject]
-    colours = {subject: BLUE, **dict(zip(others, [SLATE, tint(SLATE, 0.2), ORANGE], strict=False))}
+    if len(others) > 2:
+        raise ValueError("colour identifies at most three lines here: the subject and two others")
+    colours = {subject: BLUE, **dict(zip(others, [SLATE, tint(SLATE, 0.2)], strict=False))}
     dashes = {subject: "solid", **{name: ("dashed" if index else "solid") for index, name in enumerate(others)}}
     return (
         ggplot(frame, aes("ratio", "value", color="method", linetype="method", size="method"))
@@ -217,6 +224,7 @@ def value(frame: pd.DataFrame, subject: str):  # noqa: ANN201
         + scale_x_continuous(limits=[0.05, 0.9], breaks=[0.2, 0.4, 0.6, 0.8])
         + labs(x="Cost-loss ratio of acting", y="Relative economic value")
         + site_theme()
+        + guides(color=guide_legend(nrow=1), linetype=guide_legend(nrow=1), size=guide_legend(nrow=1))
         + theme(legend_position="bottom", legend_title=element_blank())
         + canvas(440, 300)
     )

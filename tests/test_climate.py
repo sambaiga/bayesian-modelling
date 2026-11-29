@@ -77,7 +77,7 @@ def test_the_index_cache_is_written_once_and_read_back(tmp_path, monkeypatch):
     from bayes.climate import load
 
     calls = []
-    monkeypatch.setattr(indices, "fetch", lambda url, timeout=60: calls.append(url) or indices.parse_monthly(TEXT))
+    monkeypatch.setattr(load, "fetch_index", lambda url, timeout=60: calls.append(url) or indices.parse_monthly(TEXT))
     first = load.dipole(tmp_path / "indices.csv")
     again = load.dipole(tmp_path / "indices.csv")
     assert len(calls) == 2 and first.loc[2008, "dmi"] == pytest.approx(

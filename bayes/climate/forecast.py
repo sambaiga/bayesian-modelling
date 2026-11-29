@@ -8,8 +8,6 @@ a season in the lower tercile (Gneiting and Raftery, 2007), both as means over t
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 
@@ -34,22 +32,27 @@ def crps(draws: np.ndarray, observed: np.ndarray) -> np.ndarray:
     return first - second
 
 
-def climatology(count: int, size: int, generator: np.random.Generator, draws: int = 1000) -> np.ndarray:
+def climatology(counts: np.ndarray, generator: np.random.Generator, draws: int = 1000) -> np.ndarray:
     """Predictive draws of a forecast that knows only the training totals of the region, in standardised units.
 
     The predictive distribution of a normal sample with unknown mean and variance is a Student distribution with
     ``count - 1`` degrees of freedom and scale ``sqrt(1 + 1 / count)``, which is what a forecaster with no index offers.
 
     Args:
-        count: Number of training seasons of the region.
-        size: Number of forecasts.
+        counts: Number of training seasons of the region of each forecast, at least two.
         generator: Source of the random draws.
         draws: Number of draws.
 
     Returns:
-        An array of shape ``(draws, size)``.
+        An array of shape ``(draws, len(counts))``.
+
+    Raises:
+        ValueError: If a count is below two, so that the distribution has no degrees of freedom.
     """
-    return generator.standard_t(count - 1, size=(draws, size)) * np.sqrt(1.0 + 1.0 / count)
+    counts = np.asarray(counts, dtype=float)
+    if np.any(counts < 2):
+        raise ValueError("a climatology needs at least two training seasons")
+    return generator.standard_t(counts - 1.0, size=(draws, counts.size)) * np.sqrt(1.0 + 1.0 / counts)
 
 
 def brier(probability: np.ndarray, event: np.ndarray) -> float:
@@ -114,7 +117,7 @@ def leave_one_season_out(
         for position, (name, setting) in enumerate(methods.items()):
             generator = np.random.default_rng([seed, int(season), position])  # one stream for each fold and method
             if setting is None:
-                draws = np.column_stack([climatology(int(counts[r]), 1, generator)[:, 0] for r in region])
+                draws = climatology(counts[region], generator)
             else:
                 idata, divergences = climate_model.sample(
                     climate_model.slope_model(data, *setting), seed + int(season), **config
@@ -139,32 +142,3 @@ def leave_one_season_out(
                 )
             )
     return pd.concat(rows, ignore_index=True), pd.DataFrame(fits).reindex(columns=["season", "method", "divergences"])
-
-
-def cached_run(
-    folder: Path,
-    frame: pd.DataFrame,
-    methods: dict[str, tuple[str, tuple[float, float]] | None],
-    seed: int = 0,
-    config: dict | None = None,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The output of :func:`leave_one_season_out`, read from a folder when it was run before and stored when not.
-
-    Args:
-        folder: Folder that holds ``scores.csv`` and ``fits.csv``.
-        frame: Rows with ``region``, ``season``, ``total`` and ``dmi``.
-        methods: Name of each method mapped to ``(pooling, prior)``, or to ``None`` for climatology.
-        seed: Seed of the samplers and of the predictive draws.
-        config: ``draws``, ``tune`` and ``chains`` of the sampler.
-
-    Returns:
-        The scores and the fits, as in :func:`leave_one_season_out`.
-    """
-    scores_path, fits_path = folder / "scores.csv", folder / "fits.csv"
-    if scores_path.exists() and fits_path.exists():
-        return pd.read_csv(scores_path), pd.read_csv(fits_path)
-    scores, fits = leave_one_season_out(frame, methods, seed, config)
-    folder.mkdir(parents=True, exist_ok=True)
-    scores.to_csv(scores_path, index=False)
-    fits.to_csv(fits_path, index=False)
-    return scores, fits

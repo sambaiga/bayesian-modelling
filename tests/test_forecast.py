@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from scipy import stats
 
-from bayes.climate import forecast, model
+from bayes.climate import forecast, load, model
 
 
 def test_crps_matches_the_closed_form_of_a_normal_forecast():
@@ -21,8 +21,12 @@ def test_crps_is_zero_for_a_point_mass_on_the_outcome_and_grows_with_the_miss():
 
 
 def test_climatology_has_the_variance_of_the_student_predictive_distribution():
-    draws = forecast.climatology(10, 1, np.random.default_rng(1), draws=200000)
-    assert draws.std() == pytest.approx(np.sqrt((1 + 1 / 10) * 9 / 7), rel=0.03)  # variance of t(9) is 9/7
+    draws = forecast.climatology(np.array([10, 30]), np.random.default_rng(1), draws=200000)
+    assert draws.shape == (200000, 2)
+    assert draws[:, 0].std() == pytest.approx(np.sqrt((1 + 1 / 10) * 9 / 7), rel=0.03)  # variance of t(9) is 9/7
+    assert draws[:, 1].std() == pytest.approx(np.sqrt((1 + 1 / 30) * 29 / 27), rel=0.03)
+    with pytest.raises(ValueError, match="at least two"):
+        forecast.climatology(np.array([1, 10]), np.random.default_rng(0))
 
 
 def test_brier_and_skill_have_known_values_and_skill_refuses_a_zero_reference():
@@ -125,7 +129,7 @@ def test_the_interval_the_pit_and_the_probability_are_consistent_with_the_draws(
 def test_a_stored_run_is_read_back_and_not_run_again(tmp_path):
     frame = synthetic(seasons=5)
     config = {"draws": 50, "tune": 50, "chains": 1}
-    first = forecast.cached_run(tmp_path, frame, {"Climatology": None}, 1, config)
+    first = load.cached_run(tmp_path, frame, {"Climatology": None}, 1, config)
     assert (tmp_path / "scores.csv").exists()
-    again = forecast.cached_run(tmp_path, frame.assign(total=0.0), {"Climatology": None}, 1, config)  # data ignored
+    again = load.cached_run(tmp_path, frame.assign(total=0.0), {"Climatology": None}, 1, config)  # data ignored
     assert again[0]["crps"].to_numpy() == pytest.approx(first[0]["crps"].to_numpy(), abs=1e-9)

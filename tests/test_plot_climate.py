@@ -1,5 +1,6 @@
 import numpy as np
 import pandas as pd
+import pytest
 
 from bayes.climate import model
 from bayes.plot import climate
@@ -107,3 +108,13 @@ def test_gain_shades_the_strong_seasons_on_both_sides_and_colours_a_loss_in_oran
     orange = [layer for layer in spec["layers"] if layer.get("color", "").lower() == "#e26029"]
     assert len(orange) == 1 and list(orange[0]["data"]["gain"]) == [-0.1]
     assert "<svg" in inline_svg(climate.gain(frame.assign(gain=[0.1, 0.2, 0.3, 0.4]), 0.42))  # no loss, no orange layer
+
+
+def test_value_refuses_more_lines_than_colour_can_identify_and_draws_no_orange():
+    ratios = np.linspace(0.1, 0.8, 8)
+    many = pd.concat([pd.DataFrame({"method": name, "ratio": ratios, "value": 0.1}) for name in "ABCD"])
+    with pytest.raises(ValueError, match="at most three"):
+        climate.value(many, "A")
+    three = many[many["method"].isin(list("ABC"))]
+    scale = [item for item in climate.value(three, "A").as_dict()["scales"] if item.get("aesthetic") == "color"][0]
+    assert "#e26029" not in [value.lower() for value in scale["values"]]
