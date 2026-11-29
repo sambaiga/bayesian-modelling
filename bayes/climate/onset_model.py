@@ -159,13 +159,19 @@ def _common_shape(posterior) -> np.ndarray:
 
 
 def predictive(
-    idata, region: np.ndarray, x: np.ndarray, generator: np.random.Generator, draws: int = 1000
+    idata,
+    region: np.ndarray,
+    x: np.ndarray,
+    generator: np.random.Generator,
+    draws: int = 1000,
+    season: np.ndarray | None = None,
 ) -> np.ndarray:
     """Draws of the time to onset of new seasons, in days from 1 November, from the posterior predictive distribution.
 
     The draws are not censored: a draw beyond the search window is a season in which the onset would come after it.
-    With a shared season effect one effect is drawn for each posterior sample and shared by every column, so the columns
-    are taken to be the regions of one new season.
+    With a shared season effect one effect is drawn for each posterior sample and shared by the columns that belong to
+    the same season. Without ``season`` every column belongs to one new season, so the columns are its regions; with
+    ``season`` the effect is drawn for each distinct value, which is what a simulation of many seasons needs.
 
     Args:
         idata: A fit of :func:`onset_model`.
@@ -173,6 +179,8 @@ def predictive(
         x: Standardised index of each new forecast.
         generator: Source of the random draws.
         draws: Number of draws.
+        season: Season of each new forecast, any labels; columns with the same label share one season effect. ``None``
+            puts every column in one season.
 
     Returns:
         An array of shape ``(draws, len(x))`` in days elapsed since 1 November.
@@ -185,9 +193,11 @@ def predictive(
     region, x = np.asarray(region), np.asarray(x, dtype=float)
     log_scale = intercept[:, region] + slope[:, region] * x[None, :]
     if "season_scale" in posterior:
-        log_scale = log_scale + posterior["season_scale"].to_numpy()[pick][:, None] * generator.standard_normal(
-            (draws, 1)
+        labels = (
+            np.zeros(x.size, dtype=int) if season is None else np.unique(np.asarray(season), return_inverse=True)[1]
         )
+        effects = generator.standard_normal((draws, int(labels.max()) + 1 if labels.size else 1))
+        log_scale = log_scale + posterior["season_scale"].to_numpy()[pick][:, None] * effects[:, labels]
     return SCALE * np.exp(log_scale) * generator.weibull(shape, size=log_scale.shape)
 
 
@@ -412,7 +422,7 @@ def censored_counts(idata, data: dict, generator: np.random.Generator, draws: in
         Rows with ``region``, ``observed``, and the ``lower``, ``median`` and ``upper`` of the simulated count: the 5%
         quantile, the median and the 95% quantile over the simulated data sets.
     """
-    simulated = predictive(idata, data["region"], data["x"], generator, draws) > WINDOW_DAYS
+    simulated = predictive(idata, data["region"], data["x"], generator, draws, data["season"]) > WINDOW_DAYS
     region = np.asarray(data["region"])
     rows = []
     for code, name in enumerate(data["regions"]):

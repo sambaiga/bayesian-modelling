@@ -16,6 +16,7 @@ from lets_plot import (
     geom_line,
     geom_point,
     geom_rect,
+    geom_segment,
     geom_vline,
     ggplot,
     guide_legend,
@@ -237,6 +238,29 @@ def densities(draws: dict[str, np.ndarray], reach: float = 150.0):  # noqa: ANN2
             axis_ticks_y=element_blank(),
         )
         + guides(color=guide_legend(nrow=1), linetype=guide_legend(nrow=1), size=guide_legend(nrow=1))
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def censoring_check(frame: pd.DataFrame):  # noqa: ANN201
+    """The number of seasons without an onset in each region: the range that the model predicts and the count observed.
+
+    Args:
+        frame: Rows with ``region``, ``observed``, ``lower``, ``median`` and ``upper``, as from
+            :func:`bayes.climate.onset_model.censored_counts`.
+
+    Returns:
+        The figure.
+    """
+    order = list(frame.sort_values("observed")["region"])
+    return (
+        ggplot(frame)
+        + geom_segment(aes(x="lower", xend="upper", y="region", yend="region"), color=BLUE, size=2.2)
+        + geom_point(aes("median", "region"), color=BLUE, size=3.6)
+        + geom_point(aes("observed", "region"), color=SLATE, shape=21, fill="white", size=4.0, stroke=1.4)
+        + scale_y_discrete(limits=order)
+        + labs(x="Seasons without an onset, of 44", y="")
         + site_theme()
         + canvas(440, 300)
     )

@@ -310,3 +310,22 @@ def onset_days() -> float:
     from bayes.climate import onset
 
     return float(onset.WINDOW_DAYS)
+
+
+def test_columns_of_different_seasons_do_not_share_the_season_effect_and_those_of_one_season_do():
+    idata = fit_like(slope=0.0, season_scale=0.8)
+    generator = np.random.default_rng(0)
+    regions, x = np.array([0, 1, 0, 1]), np.zeros(4)
+    draws = np.log(om.predictive(idata, regions, x, generator, draws=40_000, season=np.array([5, 5, 9, 9])))
+    correlation = np.corrcoef(draws.T)
+    assert correlation[0, 1] > 0.3 and correlation[2, 3] > 0.3  # the two regions of one season
+    assert abs(correlation[0, 2]) < 0.05 and abs(correlation[1, 3]) < 0.05  # different seasons
+
+
+def test_the_censored_counts_of_many_seasons_vary_as_much_as_independent_seasons_do():
+    idata = fit_like(slope=0.0, season_scale=0.4, level=np.log(1.8))
+    data = om.prepare(records(seasons=44))
+    counts = om.censored_counts(idata, data, np.random.default_rng(1), draws=3000)
+    shared_one = np.sum(om.predictive(idata, data["region"], data["x"], np.random.default_rng(1), 3000) > 92, axis=1)
+    spread_many = float(counts.loc[0, "upper"] - counts.loc[0, "lower"])
+    assert spread_many < 0.8 * float(np.percentile(shared_one, 95) - np.percentile(shared_one, 5))

@@ -86,3 +86,21 @@ def test_densities_write_the_share_of_each_case_after_the_window_and_refuse_othe
     assert "<svg" in inline_svg(figure)
     with pytest.raises(ValueError, match="subject and one comparison"):
         onset.densities({"Only": early})
+
+
+def test_censoring_check_draws_the_predicted_range_the_median_and_the_observed_count_for_each_region():
+    frame = pd.DataFrame(
+        {
+            "region": ["A", "B", "C"],
+            "observed": [0, 3, 15],
+            "lower": [0.0, 1.0, 9.0],
+            "median": [1.0, 4.0, 13.0],
+            "upper": [3.0, 8.0, 18.0],
+        }
+    )
+    figure = onset.censoring_check(frame)
+    spec = figure.as_dict()
+    limits = next(scale["limits"] for scale in spec["scales"] if scale.get("aesthetic") == "y")
+    assert limits == ["A", "B", "C"]  # ordered by the observed count
+    assert len([layer for layer in spec["layers"] if layer["geom"] == "segment"]) == 1
+    assert "<svg" in inline_svg(figure)
