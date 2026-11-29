@@ -13,8 +13,9 @@ from __future__ import annotations
 from typing import Any
 
 import matplotlib as mpl
+from matplotlib.colors import LinearSegmentedColormap
 from matplotlib.font_manager import FontProperties
-from matplotlib.patches import Circle, FancyArrowPatch, FancyBboxPatch, Polygon, Rectangle
+from matplotlib.patches import Circle, Ellipse, FancyArrowPatch, FancyBboxPatch, Polygon, Rectangle
 import matplotlib.pyplot as plt
 import numpy as np
 
@@ -318,22 +319,22 @@ def partial(chemistry_of: dict[str, str], held_out: list[str], colours: dict[str
     return plt.close(fig) or fig
 
 
-def decision() -> plt.Figure:
-    """The decision of an operator: three steps, then the probability axis split at the threshold ``alpha``.
+def _decision_scene(
+    steps: list[tuple[str, str, str]], leave: tuple[str, str, str], act: tuple[str, str, str], axis: str
+) -> plt.Figure:
+    """Three steps, then a probability axis split at the threshold ``alpha`` into the two actions.
 
-    The cost ``C`` of retiring and the loss ``L`` of a cell left in service while below the threshold enter only through
-    their ratio ``alpha``; retiring is the cheaper choice when the probability exceeds it.
+    Args:
+        steps: Icon, title and note of the three steps.
+        leave: Icon, title and note of the action below the threshold.
+        act: Icon, title and note of the action above the threshold.
+        axis: Label of the probability axis.
 
     Returns:
         The figure.
     """
     fig, ax = _canvas(66.0)
     top, card_width, card_height = 58.0, 33.0, 21.0
-    steps = [
-        ("clipboard2-pulse", "Inspect", "measure the cell"),
-        ("bar-chart-line", "Predict", "probability p that\nthe cell is below 80%"),
-        ("signpost-split", "Compare", r"$p$ with $\alpha = C / L$"),
-    ]
     gap = (WIDTH - 4.0 - 3 * card_width) / 2
     for index, (name, first, second) in enumerate(steps):
         left = 2.0 + index * (card_width + gap)
@@ -353,20 +354,254 @@ def decision() -> plt.Figure:
     ax.add_patch(Rectangle((cut, base), right - cut, band, facecolor=tint(BLUE, 0.84), edgecolor="none", zorder=1))
     _line(ax, (cut, base), (cut, base + band + 3.0), colour=ORANGE, width=1.6, dashed=True)
     _text(ax, (cut, base + band + 5.0), r"$\alpha = C / L$", ORANGE_TEXT, NOTE, MEDIUM, ha="center", va="center")
-    _glyph(ax, (left + 5.0, base + band / 2), "exclamation-triangle", 12.0, SLATE)
-    _text(ax, (left + 10.0, base + band / 2 + 2.6), "Leave in service", INK, NOTE - 0.6, MEDIUM, ha="left", va="center")
-    _text(ax, (left + 10.0, base + band / 2 - 2.8), "risk the loss L", SLATE, NOTE - 1.4, ha="left", va="center")
-    _glyph(ax, (cut + 6.0, base + band / 2), "arrow-repeat", 12.0, BLUE)
-    _text(ax, (cut + 11.5, base + band / 2 + 2.6), "Retire the cell", INK, NOTE - 0.6, MEDIUM, ha="left", va="center")
-    _text(ax, (cut + 11.5, base + band / 2 - 2.8), "pay the cost C", SLATE, NOTE - 1.4, ha="left", va="center")
+    for (name, title, note), x_icon, colour in ((leave, left + 5.0, SLATE), (act, cut + 6.0, BLUE)):
+        _glyph(ax, (x_icon, base + band / 2), name, 12.0, colour)
+        _text(ax, (x_icon + 5.0, base + band / 2 + 2.6), title, INK, NOTE - 0.6, MEDIUM, ha="left", va="center")
+        _text(ax, (x_icon + 5.0, base + band / 2 - 2.8), note, SLATE, NOTE - 1.4, ha="left", va="center")
     for position, label in ((left, "0"), (right, "1")):
         _text(ax, (position, base - 3.2), label, SLATE, NOTE - 1.0, ha="center", va="center")
+    _text(ax, ((left + right) / 2, base - 3.2), axis, SLATE, NOTE - 1.0, ha="center", va="center")
+    return plt.close(fig) or fig
+
+
+def decision() -> plt.Figure:
+    """The decision of an operator: three steps, then the probability axis split at the threshold ``alpha``.
+
+    The cost ``C`` of retiring and the loss ``L`` of a cell left in service while below the threshold enter only through
+    their ratio ``alpha``; retiring is the cheaper choice when the probability exceeds it.
+
+    Returns:
+        The figure.
+    """
+    return _decision_scene(
+        [
+            ("clipboard2-pulse", "Inspect", "measure the cell"),
+            ("bar-chart-line", "Predict", "probability p that\nthe cell is below 80%"),
+            ("signpost-split", "Compare", r"$p$ with $\alpha = C / L$"),
+        ],
+        ("exclamation-triangle", "Leave in service", "risk the loss L"),
+        ("arrow-repeat", "Retire the cell", "pay the cost C"),
+        "Probability p that the cell is below 80%",
+    )
+
+
+def _sky(ax: plt.Axes, left: float, bottom: float, width: float, height: float, top: str, base: str) -> None:
+    """A vertical gradient from ``top`` to ``base`` inside a rounded panel."""
+    frame = FancyBboxPatch(
+        (left, bottom), width, height, boxstyle="round,pad=0,rounding_size=1.6", facecolor="none", edgecolor="none"
+    )
+    ax.add_patch(frame)
+    ramp = LinearSegmentedColormap.from_list("sky", [base, top])
+    image = ax.imshow(
+        np.linspace(0, 1, 256).reshape(-1, 1),
+        cmap=ramp,
+        extent=(left, left + width, bottom, bottom + height),
+        origin="lower",
+        aspect="auto",
+        interpolation="bicubic",
+        zorder=0,
+    )
+    image.set_clip_path(frame)
+    ax.set_xlim(0, WIDTH)  # imshow resets the limits
+    ax.set_ylim(0, bottom + height + (ax.get_ylim()[1] - bottom - height if ax.get_ylim()[1] > bottom + height else 0))
+
+
+def _cloud(ax: plt.Axes, x: float, y: float, scale: float = 1.0) -> None:
+    """A cloud of overlapping circles, white with a thin slate edge."""
+    puffs = [(-5.0, -0.8, 3.4), (-1.6, 1.4, 4.4), (2.6, 0.8, 3.9), (5.6, -1.0, 3.0), (0.4, -1.8, 4.6)]
+    for dx, dy, radius in puffs:  # edges first, then fills, so that the outline shows only on the outside
+        ax.add_patch(
+            Circle(
+                (x + dx * scale, y + dy * scale),
+                radius * scale,
+                facecolor=WHITE,
+                edgecolor=SLATE,
+                linewidth=0.7,
+                zorder=4,
+            )
+        )
+    for dx, dy, radius in puffs:
+        ax.add_patch(
+            Circle((x + dx * scale, y + dy * scale), radius * scale * 0.97, facecolor=WHITE, edgecolor="none", zorder=5)
+        )
+
+
+def _rain(ax: plt.Axes, x: float, top: float, bottom: float, spread: float = 5.5) -> None:
+    """Slanted rain streaks that grow lighter towards the ground."""
+    count = 6
+    for k in range(count):
+        offset = -spread + 2 * spread * k / (count - 1)
+        length = 3.2 + 0.7 * (k % 2)
+        start = top - (k % 3) * 1.4
+        for step in range(3):
+            y = start - step * (length + 2.6)
+            if y - length < bottom:
+                break
+            ax.plot(
+                [x + offset - 0.5 * step, x + offset - 0.5 * step - 0.9],
+                [y, y - length],
+                color=tint(BLUE, 0.25 + 0.2 * step),
+                linewidth=STROKE * 1.1,
+                solid_capstyle="round",
+                zorder=3,
+            )
+
+
+def _plant(ax: plt.Axes, x: float, ground: float, height: float = 3.2) -> None:
+    """A crop seedling: a short stem with two pairs of leaves that lean outwards."""
+    ax.plot([x, x], [ground, ground + height], color=SLATE, linewidth=STROKE * 0.8, zorder=4, solid_capstyle="round")
+    for level, reach in ((0.45, 1.5), (0.8, 1.2)):
+        for side in (-1, 1):
+            ax.plot(
+                [x, x + side * reach], [ground + height * level, ground + height * level + 0.9 * reach],
+                color=SLATE, linewidth=STROKE * 0.8, zorder=4, solid_capstyle="round",
+            )  # fmt: skip
+
+
+def _hut(ax: plt.Axes, x: float, ground: float) -> None:
+    """A farmhouse: walls, a pitched roof, a window and a door."""
+    ax.add_patch(
+        Rectangle((x - 3.6, ground), 7.2, 4.6, facecolor=WALL, edgecolor=SLATE, linewidth=STROKE * 0.8, zorder=4)
+    )
+    ax.add_patch(
+        Polygon(
+            [(x - 4.4, ground + 4.6), (x, ground + 8.2), (x + 4.4, ground + 4.6)],
+            facecolor=SLATE,
+            edgecolor="none",
+            zorder=5,
+        )
+    )
+    ax.add_patch(Rectangle((x - 2.6, ground + 1.7), 1.7, 1.5, facecolor=tint(BLUE, 0.6), edgecolor="none", zorder=5))
+    ax.add_patch(Rectangle((x + 0.7, ground), 1.7, 3.0, facecolor=HAIRLINE, edgecolor="none", zorder=5))
+
+
+def _pool(ax: plt.Axes, xy: tuple[float, float], colour: str, radius: float) -> None:
+    """A patch of sea surface seen at a slant, a soft glow of nested pale ellipses."""
+    for step, amount in enumerate((0.9, 0.84, 0.77, 0.7)):
+        scale = 1.0 - 0.2 * step
+        ax.add_patch(
+            Ellipse(
+                xy,
+                2 * radius * scale,
+                0.46 * 2 * radius * scale,
+                facecolor=tint(colour, amount),
+                edgecolor="none",
+                zorder=1,
+            )
+        )
+
+
+def _waves(ax: plt.Axes, left: float, right: float, levels: tuple[float, ...]) -> None:
+    """Thin wave lines across the sea."""
+    x = np.linspace(left, right, 200)
+    for index, y in enumerate(levels):
+        ax.plot(
+            x,
+            y + 0.45 * np.sin((x - left) * 0.62 + index * 1.3),
+            color=tint(BLUE, 0.55),
+            linewidth=STROKE * 0.6,
+            zorder=2,
+        )
+
+
+def _sun(ax: plt.Axes, xy: tuple[float, float], radius: float = 2.4) -> None:
+    """A sun: a disc with eight short rays, in the highlight colour."""
+    ax.add_patch(Circle(xy, radius, facecolor=ORANGE, edgecolor="none", zorder=5))
+    for angle in np.linspace(0, 2 * np.pi, 8, endpoint=False):
+        direction = np.array([np.cos(angle), np.sin(angle)])
+        start, end = np.array(xy) + direction * (radius + 0.9), np.array(xy) + direction * (radius + 2.3)
+        ax.plot(
+            [start[0], end[0]],
+            [start[1], end[1]],
+            color=ORANGE,
+            linewidth=STROKE * 1.1,
+            solid_capstyle="round",
+            zorder=5,
+        )
+
+
+def _flow(ax: plt.Axes, start: tuple[float, float], end: tuple[float, float], bend: float, colour: str) -> None:
+    """A curved flow with arrowheads that grow smaller along the way, as the moisture spreads inland."""
+    t = np.linspace(0, 1, 60)
+    control = ((start[0] + end[0]) / 2, max(start[1], end[1]) + bend)
+    x = (1 - t) ** 2 * start[0] + 2 * (1 - t) * t * control[0] + t**2 * end[0]
+    y = (1 - t) ** 2 * start[1] + 2 * (1 - t) * t * control[1] + t**2 * end[1]
+    ax.plot(x, y, color=colour, linewidth=STROKE * 1.2, solid_capstyle="round", zorder=3)
+    for position, size in ((0.34, 8.5), (0.62, 7.0), (0.9, 5.5)):
+        k = int(position * (len(t) - 1))
+        ax.add_patch(
+            FancyArrowPatch(
+                (x[k - 1], y[k - 1]),
+                (x[k], y[k]),
+                arrowstyle="-|>",
+                mutation_scale=size,
+                color=colour,
+                linewidth=STROKE * 1.2,
+                zorder=4,
+            )
+        )
+
+
+def dipole() -> plt.Figure:
+    """The Indian Ocean dipole as one scene: a warm west and a cool east, moisture towards the land, rain on the fields.
+
+    The dipole mode index is the difference between the sea surface temperature of the west and of the east of the
+    Indian Ocean. When the west is the warmer, more moisture is drawn towards East Africa and the season brings more
+    rain. The scene is symbolic: it has no axes and no numbers. Only the warm west carries the highlight colour.
+
+    Returns:
+        The figure.
+    """
+    fig, ax = _canvas(72.0)
+    ground, sea_top = 16.0, 27.0
+    _sky(ax, 2.0, ground - 2.0, WIDTH - 4.0, 70.0 - ground, tint(BLUE, 0.9), WHITE)
+    ax.set_ylim(0, 72.0)
+    # the land: hills behind, a ground band, a farmhouse and rows of seedlings
+    x = np.linspace(2.0, 48.0, 80)
+    ridge = ground + 4.5 + 3.2 * np.sin((x - 2.0) / 7.0) + 1.5 * np.sin((x - 2.0) / 3.1)
+    ax.fill_between(x, ground, ridge, facecolor=tint(SLATE, 0.84), edgecolor="none", zorder=1)
+    ax.add_patch(Rectangle((2.0, ground - 2.0), 46.0, 2.0, facecolor=tint(SLATE, 0.6), edgecolor="none", zorder=3))
+    _hut(ax, 9.0, ground)
+    for position in np.arange(18.0, 46.0, 4.8):
+        _plant(ax, position, ground)
+    # the sea: a band with waves, and the two patches of sea surface
+    ax.add_patch(
+        Rectangle(
+            (50.0, ground - 2.0), 68.0, sea_top - ground + 2.0, facecolor=tint(BLUE, 0.9), edgecolor="none", zorder=0.5
+        )
+    )
+    _waves(ax, 50.0, 118.0, (ground + 1.0, ground + 4.5, ground + 8.0))
+    warm, cool = (68.0, ground + 5.2), (102.0, ground + 5.2)
+    _pool(ax, warm, ORANGE, 15.0)
+    _pool(ax, cool, BLUE, 15.0)
+    for centre, name, colour in ((warm, "thermometer-high", ORANGE), (cool, "thermometer-low", BLUE)):
+        _line(ax, (centre[0], centre[1] + 3.2), (centre[0], centre[1] + 9.0), SLATE, 0.5, dashed=True)
+        _glyph(ax, (centre[0], centre[1] + 12.5), name, 17.0, colour)
+    _sun(ax, (warm[0] - 9.0, 58.0))
+    # moisture drawn from the warm west to the cloud, and the rain that follows
+    _flow(ax, (warm[0] - 9.0, ground + 9.0), (32.0, 51.0), 14.0, BLUE)
+    _cloud(ax, 22.0, 54.0, 1.15)
+    _rain(ax, 20.0, 47.5, ground + 6.0)
+    # the names, with a grey line each, and the bracket that is the dipole
+    names = (
+        (24.0, "East Africa", "rain on the fields"),
+        (warm[0], "Warm west", "warmer than usual"),
+        (cool[0], "Cool east", "cooler than usual"),
+    )
+    for x_name, name, note in names:
+        _text(ax, (x_name, 11.0), name, INK, NOTE, MEDIUM, ha="center", va="center")
+        _text(ax, (x_name, 7.2), note, SLATE, NOTE - 1.6, ha="center", va="center")
+    left_end, right_end = warm[0] - 8.0, cool[0] + 8.0
+    _line(ax, (left_end, 4.2), (right_end, 4.2), SLATE, 0.7)
+    for end in (left_end, right_end):
+        _line(ax, (end, 4.2), (end, 5.8), SLATE, 0.7)
     _text(
         ax,
-        ((left + right) / 2, base - 3.2),
-        "Probability p that the cell is below 80%",
+        ((warm[0] + cool[0]) / 2, 1.6),
+        "Dipole: west minus east",
         SLATE,
-        NOTE - 1.0,
+        NOTE - 1.2,
+        MEDIUM,
         ha="center",
         va="center",
     )
