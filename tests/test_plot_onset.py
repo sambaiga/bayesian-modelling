@@ -101,6 +101,7 @@ def test_censoring_check_draws_the_predicted_range_the_median_and_the_observed_c
     figure = onset.censoring_check(frame)
     spec = figure.as_dict()
     limits = next(scale["limits"] for scale in spec["scales"] if scale.get("aesthetic") == "y")
-    assert limits == ["A", "B", "C"]  # ordered by the observed count
+    assert limits == ["A", "B", "C", ""]  # ordered by the observed count, with a blank row for the labels
+    assert labels_of(spec) == {"Model", "Observed"}
     assert len([layer for layer in spec["layers"] if layer["geom"] == "segment"]) == 1
     assert "<svg" in inline_svg(figure)

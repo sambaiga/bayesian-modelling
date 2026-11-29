@@ -44,7 +44,8 @@ from .theme import BLUE, GREY, INK, ORANGE, SLATE, canvas, columns, site_theme
 def onsets(table: pd.DataFrame):  # noqa: ANN201
     """The onset of every season of each region as one row of hollow points, with the mean and the seasons without one.
 
-    Regions are ordered by the mean onset of their confirmed seasons, the earliest at the bottom. A season without an
+    Regions are ordered by the mean onset of their confirmed seasons, the latest at the bottom, where the seasons
+    without an onset gather beside the axis. A season without an
     onset is drawn in orange at the end of the window, since all that is known is that the onset lies beyond it.
 
     Args:
@@ -161,6 +162,7 @@ def loss_curve(days: np.ndarray, curve: np.ndarray, best: dict[str, float]):  # 
             aes(xmin="lower", xmax="upper", ymin="bottom", ymax="top"),
             data=band,
             fill=tint(SLATE, 0.88),
+            color="rgba(0,0,0,0)",
             inherit_aes=False,
         )
         + geom_vline(xintercept=best["median"], color=SLATE, linetype="dashed", size=0.7)
@@ -174,7 +176,7 @@ def loss_curve(days: np.ndarray, curve: np.ndarray, best: dict[str, float]):  # 
             size=4.0,
             stroke=1.3,
         )
-        + label(notes.iloc[[0]], SLATE, hjust=-0.05, size=5.0)
+        + label(notes.iloc[[0]], SLATE, hjust=1.1, size=5.0)
         + label(notes.iloc[[1]], BLUE, hjust=0.5, size=5.0)
         + scale_x_continuous(limits=[float(np.min(days)), float(np.max(days))], breaks=[1, 30, 60, 92])
         + scale_y_continuous(limits=[0.0, top * 1.02])
@@ -212,7 +214,7 @@ def densities(draws: dict[str, np.ndarray], reach: float = 150.0):  # noqa: ANN2
     notes = pd.DataFrame(
         {
             "x": [WINDOW + 4.0, WINDOW + 4.0],
-            "y": [0.62 * peak, 0.42 * peak],
+            "y": [0.88 * peak, 0.76 * peak],
             "label": [f"{after[name]:.0%} after the window" for name in names],
         }
     )
@@ -230,6 +232,7 @@ def densities(draws: dict[str, np.ndarray], reach: float = 150.0):  # noqa: ANN2
         + scale_size_manual(values={names[0]: 1.6, names[1]: 1.0})
         + scale_x_continuous(limits=[0.0, reach], breaks=[0, 30, 60, 92, 120])
         + labs(x="Onset day (1 November is day 1)", y="")
+        + site_theme()
         + theme(
             legend_position="bottom",
             legend_title=element_blank(),
@@ -238,7 +241,6 @@ def densities(draws: dict[str, np.ndarray], reach: float = 150.0):  # noqa: ANN2
             axis_ticks_y=element_blank(),
         )
         + guides(color=guide_legend(nrow=1), linetype=guide_legend(nrow=1), size=guide_legend(nrow=1))
-        + site_theme()
         + canvas(440, 300)
     )
 
@@ -254,12 +256,22 @@ def censoring_check(frame: pd.DataFrame):  # noqa: ANN201
         The figure.
     """
     order = list(frame.sort_values("observed")["region"])
+    top = frame.sort_values("observed").iloc[-1]
+    notes = pd.DataFrame(
+        {
+            "x": [float(top["median"]), float(top["observed"])],
+            "y": ["", ""],
+            "label": ["Model", "Observed"],
+        }
+    )
     return (
         ggplot(frame)
         + geom_segment(aes(x="lower", xend="upper", y="region", yend="region"), color=BLUE, size=2.2)
         + geom_point(aes("median", "region"), color=BLUE, size=3.6)
         + geom_point(aes("observed", "region"), color=SLATE, shape=21, fill="white", size=4.0, stroke=1.4)
-        + scale_y_discrete(limits=order)
+        + label(notes.iloc[[0]], BLUE, hjust=1.0, size=5.0)
+        + label(notes.iloc[[1]], SLATE, hjust=0.0, size=5.0)
+        + scale_y_discrete(limits=order + [""])
         + labs(x="Seasons without an onset, of 44", y="")
         + site_theme()
         + canvas(440, 300)

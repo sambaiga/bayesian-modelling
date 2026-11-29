@@ -243,14 +243,16 @@ def posterior(  # noqa: ANN201
         index = int(reached[0]) if reached.size else int(side[-1])
         return float(grid[index]), float(height[index])
 
+    left_first = float(grid[int(np.argmax(heights[subject]))]) < float(grid[int(np.argmax(heights[plain]))])
     points = {
-        subject: flank(subject, 0.45, True),
-        plain: flank(plain, 0.8, True),
+        subject: flank(subject, 0.45, not left_first),  # the subject takes the side that the comparison does not
+        plain: flank(plain, 0.8, left_first),
         "Prior": flank("Prior", 0.7, False),
     }
+    leftwards = {subject: left_first, plain: not left_first, "Prior": True}
     notes = pd.DataFrame(
         {
-            "x": [points[name][0] + (0.02 * span if name != "Prior" else -0.02 * span) for name in points],
+            "x": [points[name][0] + (-0.02 if leftwards[name] else 0.02) * span for name in points],
             "y": [points[name][1] + 0.04 * peak for name in points],
             "label": list(points),
         }
@@ -269,7 +271,7 @@ def posterior(  # noqa: ANN201
         plot += label(middle, ORANGE_TEXT, hjust=0.5, size=5.0)
     for index, name in enumerate(points):
         plot += label(
-            notes.iloc[[index]], SLATE if name == "Prior" else BLUE, hjust=1.0 if name == "Prior" else 0.0, size=5.0
+            notes.iloc[[index]], SLATE if name == "Prior" else BLUE, hjust=1.0 if leftwards[name] else 0.0, size=5.0
         )
     return (
         plot
