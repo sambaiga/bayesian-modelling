@@ -385,24 +385,6 @@ def decision() -> plt.Figure:
     )
 
 
-def farm_decision() -> plt.Figure:
-    """The decision of a farmer before the rains: a forecast, a probability, and a protective action above ``alpha``.
-
-    Returns:
-        The figure.
-    """
-    return _decision_scene(
-        [
-            ("cloud-rain", "Forecast", "dipole index of October"),
-            ("bar-chart-line", "Predict", "probability p that the\nseason is below normal"),
-            ("signpost-split", "Compare", r"$p$ with $\alpha = C / L$"),
-        ],
-        ("exclamation-triangle", "Take no action", "risk the loss L"),
-        ("shield-check", "Protect the crop", "pay the cost C"),
-        "Probability p that the season is below normal",
-    )
-
-
 def _sky(ax: plt.Axes, left: float, bottom: float, width: float, height: float, top: str, base: str) -> None:
     """A vertical gradient from ``top`` to ``base`` inside a rounded panel."""
     frame = FancyBboxPatch(

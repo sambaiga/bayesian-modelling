@@ -165,3 +165,30 @@ def test_fan_marks_an_outcome_beyond_the_band_in_orange_and_draws_without_one(ou
     assert len(orange) == (1 if outside else 0)
     assert any("Dodoma" in text for text in labels_of(spec)) and "Climatology" in labels_of(spec)
     assert "<svg" in inline_svg(figure)
+
+
+def totals_frame() -> pd.DataFrame:
+    generator = np.random.default_rng(1)
+    rows = [
+        {"region": name, "season": 1981 + index, "total": float(generator.normal(level, spread))}
+        for name, level, spread in (("Dry", 600, 150), ("Wet", 1100, 130))
+        for index in range(20)
+    ]
+    return pd.DataFrame(rows)
+
+
+def test_totals_orders_the_regions_by_their_mean_and_writes_the_variation_of_each():
+    spec = climate.totals(totals_frame()).as_dict()
+    labels = labels_of(spec)
+    assert len(labels) == 2 and all(text.startswith("CV ") for text in labels)
+    points = [layer for layer in spec["layers"] if layer["geom"] == "point"]
+    assert len(points) == 2 and len(spec["data"]["total"]) == 40
+
+
+def test_drivers_pairs_the_two_correlations_of_each_region_and_names_both_indices():
+    table = pd.DataFrame({"region": ["A", "B", "C"], "dipole": [0.6, 0.5, 0.4], "enso": [0.4, 0.4, 0.3]})
+    spec = climate.drivers(table).as_dict()
+    assert labels_of(spec) == {"Dipole", "El Niño"}
+    segments = [layer for layer in spec["layers"] if layer["geom"] == "segment"]
+    assert len(segments) == 1 and len(spec["data"]["region"]) == 3
+    assert "<svg" in inline_svg(climate.drivers(table))

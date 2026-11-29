@@ -25,6 +25,7 @@ from lets_plot import (
     guide_legend,
     guides,
     labs,
+    position_jitter,
     scale_color_manual,
     scale_fill_gradient,
     scale_linetype_manual,
@@ -64,6 +65,78 @@ def coverage(table: pd.DataFrame):  # noqa: ANN201
         + site_theme()
         + theme(legend_position="bottom", legend_title=element_text(size=10))
         + canvas(440, 220)
+    )
+
+
+def totals(frame: pd.DataFrame):  # noqa: ANN201
+    """The seasonal totals of each region as one row of hollow points, with the mean marked and the variation written.
+
+    Regions are ordered by their mean, the driest at the top, so that the spread of the drier regions reads first.
+
+    Args:
+        frame: Rows with ``region``, ``season`` and ``total`` in millimetres.
+
+    Returns:
+        The figure.
+    """
+    stats = frame.groupby("region")["total"].agg(["mean", "std", "max"])
+    stats["cv"] = stats["std"] / stats["mean"]
+    order = list(stats.sort_values("mean").index)
+    marks = stats.reset_index().assign(row=lambda rows: rows["region"].map({name: i for i, name in enumerate(order)}))
+    marks["label"] = [f"CV {value:.2f}" for value in marks["cv"]]
+    reach = float(frame["total"].max())
+    notes = pd.DataFrame({"x": reach + 40.0, "y": marks["region"], "label": marks["label"]})
+    return (
+        ggplot(frame, aes("total", "region"))
+        + geom_point(
+            color=SLATE,
+            shape=21,
+            fill="white",
+            size=2.2,
+            stroke=0.8,
+            position=position_jitter(width=0.0, height=0.14, seed=7),
+        )
+        + geom_point(aes("mean", "region"), data=marks, color=BLUE, shape=124, size=9, stroke=2.4, inherit_aes=False)
+        + label(notes, SLATE, size=5.0)
+        + scale_y_discrete(limits=order)
+        + scale_x_continuous(limits=[250, reach + 230.0], breaks=[500, 1000, 1500])
+        + labs(x="Seasonal total (mm)", y="")
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def drivers(table: pd.DataFrame):  # noqa: ANN201
+    """The correlation of each region with the dipole and with El Niño, one row for each region.
+
+    Args:
+        table: Rows with ``region``, ``dipole`` and ``enso``.
+
+    Returns:
+        The figure.
+    """
+    rows = table.sort_values("dipole", ascending=False).reset_index(drop=True)
+    order = list(rows["region"])
+    first = rows.iloc[[0]]
+    notes = pd.DataFrame(
+        {
+            "x": [float(first["dipole"].iloc[0]), float(first["enso"].iloc[0])],
+            "y": [order[0], order[0]],
+            "label": ["Dipole", "El Niño"],
+        }
+    )
+    return (
+        ggplot(rows)
+        + geom_segment(aes(x="enso", xend="dipole", y="region", yend="region"), color=tint(SLATE, 0.5), size=1.0)
+        + geom_point(aes("enso", "region"), color=SLATE, shape=21, fill="white", size=3.4, stroke=1.2)
+        + geom_point(aes("dipole", "region"), color=BLUE, size=3.8)
+        + label(notes.iloc[[0]].assign(y=""), BLUE, hjust=0.5, size=5.0)
+        + label(notes.iloc[[1]].assign(y=""), SLATE, hjust=0.5, size=5.0)
+        + scale_y_discrete(limits=order[::-1] + [""])
+        + scale_x_continuous(limits=[0.2, 0.7], breaks=[0.3, 0.4, 0.5, 0.6])
+        + labs(x="Correlation with the seasonal total", y="")
+        + site_theme()
+        + canvas(440, 300)
     )
 
 
