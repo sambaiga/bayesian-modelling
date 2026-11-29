@@ -85,3 +85,12 @@ def test_the_slope_ratio_is_two_after_a_knee_that_doubles_the_slope_and_one_with
     out = baseline.slope_ratio(frame, table, 250).set_index("cell")
     assert out.loc["B_1", "ratio"] == pytest.approx(1.0, abs=1e-6)
     assert out.loc["A_1", "ratio"] == pytest.approx(3.0, abs=1e-6)  # 0.02 + 2 * 0.02 = 0.06 against 0.02
+
+
+def test_fitted_lines_give_the_loss_slope_and_crossing_of_a_noiseless_line_at_each_stop():
+    frame = make({"A_1": 0.04, "B_1": 0.0})
+    out = baseline.fitted_lines(frame, "A_1", (300, 400), window=50)
+    assert out["loss0"].tolist() == pytest.approx([12.0, 16.0]) and out["slope"].tolist() == pytest.approx([0.04, 0.04])
+    assert out["crossing"].tolist() == pytest.approx([500.0, 500.0])
+    flat = baseline.fitted_lines(frame, "B_1", (300,), window=50)
+    assert flat["crossing"].iloc[0] > 1e9  # a loss that does not grow never crosses (inf for a slope at or below zero)

@@ -412,3 +412,84 @@ def quote_by_stop(  # noqa: ANN201
         + theme(legend_position="bottom", legend_title=element_blank(), axis_title_y=element_text(size=10))
         + canvas(440, 300)
     )
+
+
+def skill_by_share(  # noqa: ANN201
+    pooled: pd.DataFrame, bands: pd.DataFrame, labels: tuple[str, str], colours: tuple[str, str]
+):
+    """Skill of a method against the proven life at each share of cells failed, for the cells and for random batches.
+
+    The first line pools the running cells of the whole set. The second is the median over random batches of a fixed
+    size, with the band between the quartiles. The dotted line at zero is the proven life: below it the method does
+    worse than rating at the stop.
+
+    Args:
+        pooled: Rows with ``share`` and ``skill``.
+        bands: Rows with ``share``, ``median``, ``lower`` and ``upper`` over random batches.
+        labels: Names of the pooled line and of the median of the batches, for the key.
+        colours: Colour of each of the two lines.
+
+    Returns:
+        The figure, with its key in one row below the axis.
+    """
+    lines = pd.concat(
+        [
+            pd.DataFrame({"share": pooled["share"], "skill": pooled["skill"], "label": labels[0]}),
+            pd.DataFrame({"share": bands["share"], "skill": bands["median"], "label": labels[1]}),
+        ]
+    )
+    return (
+        ggplot()
+        + geom_hline(yintercept=0.0, color=INK, linetype="dotted", size=0.6)
+        + geom_ribbon(aes(x="share", ymin="lower", ymax="upper"), data=bands, fill=tint(colours[1]), alpha=0.5)
+        + geom_line(aes("share", "skill", color="label", linetype="label"), data=lines, size=1.2)
+        + geom_point(aes("share", "skill", color="label"), data=lines, size=2.6)
+        + scale_color_manual(values=dict(zip(labels, colours, strict=True)), limits=list(labels))
+        + scale_linetype_manual(values={labels[0]: "solid", labels[1]: "dashed"}, limits=list(labels))
+        + scale_x_continuous(breaks=[0, 0.2, 0.4, 0.6, 0.8])
+        + labs(x="Share of the cells that have failed", y="Skill against the proven life")
+        + site_theme()
+        + theme(legend_position="bottom", legend_title=element_blank(), axis_title_y=element_text(size=10))
+        + canvas(440, 300)
+    )
+
+
+def extrapolation(  # noqa: ANN201
+    curve: pd.DataFrame, lines: pd.DataFrame, life: float, colour: str, loss: float = 20.0, upto: float = 2500.0
+):
+    """The loss of one cell with the straight line of each stop carried on to the end-of-life loss.
+
+    The solid line is what the cell did. Each dashed line starts at its stop and ends at the cycle where it reaches the
+    end-of-life loss, or at the edge of the axis, and the diamond is the observed end of life.
+
+    Args:
+        curve: Rows with ``cycle`` and ``loss`` for the cell.
+        lines: The output of :func:`bayes.baseline.fitted_lines`, with ``stop``, ``loss0``, ``slope`` and ``crossing``.
+        life: The observed end of life, in cycles.
+        colour: Colour of the extrapolations.
+        loss: The loss, in points, that defines the end of life.
+        upto: Highest cycle drawn.
+
+    Returns:
+        The figure.
+    """
+    ends = lines.assign(
+        end=lambda d: d["crossing"].clip(upper=upto),
+        end_loss=lambda d: (d["loss0"] + d["slope"] * (d["crossing"].clip(upper=upto) - d["stop"])).clip(upper=loss),
+    )
+    marker = pd.DataFrame({"x": [life], "y": [loss]})
+    return (
+        ggplot()
+        + geom_hline(yintercept=loss, color=SLATE, linetype="dotted", size=0.6)
+        + geom_line(aes("cycle", "loss"), data=curve[curve["cycle"] <= life], color=INK, size=1.0)
+        + geom_segment(
+            aes(x="stop", xend="end", y="loss0", yend="end_loss"), data=ends, color=colour, linetype="dashed", size=1.0
+        )
+        + geom_point(aes("end", "end_loss"), data=ends, color=colour, size=3.0)
+        + geom_point(aes("x", "y"), data=marker, color=INK, shape=23, fill="white", size=3.4, stroke=1.0)
+        + scale_x_continuous(limits=[0, upto], breaks=[0, 500, 1000, 1500, 2000, 2500])
+        + scale_y_continuous(limits=[0, loss + 1.5])
+        + labs(x="Cycle", y="Capacity lost (points)")
+        + site_theme()
+        + canvas(440, 300)
+    )

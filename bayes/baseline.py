@@ -130,3 +130,30 @@ def slope_ratio(frame: pd.DataFrame, table: pd.DataFrame, stop: float, window: i
             slopes.append(float(np.polyfit(part["cycle"], 100.0 - part["soh"], 1)[0]))
         rows.append({"cell": cell, "early": slopes[0], "late": slopes[1], "ratio": slopes[1] / slopes[0]})
     return pd.DataFrame(rows, columns=["cell", "early", "late", "ratio"])
+
+
+def fitted_lines(
+    frame: pd.DataFrame, cell: str, stops: tuple[float, ...], window: int = 100, loss: float = 20.0
+) -> pd.DataFrame:
+    """The straight line of one cell at each stop: the loss it has reached, its slope and the cycle at which it crosses.
+
+    Args:
+        frame: Rows with ``cell``, ``cycle`` and ``soh`` in percent for every cell, at every cycle.
+        cell: The cell.
+        stops: The cycles at which the line is fitted to the last ``window`` cycles.
+        window: Number of cycles before a stop that the line uses.
+        loss: The loss in points of state of health that defines the end of life.
+
+    Returns:
+        One row for each stop with ``stop``, ``loss0`` (the fitted loss at the stop), ``slope`` (points per cycle) and
+        ``crossing`` (``inf`` when the slope is not positive).
+    """
+    rows = []
+    for stop in stops:
+        part = frame[(frame["cell"] == cell) & (frame["cycle"] <= stop) & (frame["cycle"] > stop - window)]
+        slope, intercept = np.polyfit(part["cycle"].to_numpy(float) - stop, 100.0 - part["soh"].to_numpy(float), 1)
+        crossing = stop + (loss - intercept) / slope if slope > 0 else np.inf
+        rows.append(
+            {"stop": float(stop), "loss0": float(intercept), "slope": float(slope), "crossing": float(crossing)}
+        )
+    return pd.DataFrame(rows)

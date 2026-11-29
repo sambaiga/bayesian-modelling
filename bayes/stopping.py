@@ -158,3 +158,57 @@ def skill_by_share(scores: pd.DataFrame, reference: str = "Proven", method: str 
         }
     )
     return out.reset_index()
+
+
+def batch_skills(scores: pd.DataFrame, reference: str = "Proven", method: str = "Line") -> pd.DataFrame:
+    """The skill of a method in each random batch at each share failed, and its spread over the batches.
+
+    Args:
+        scores: The output of :func:`random_batches`, with ``batch``, ``share``, ``method`` and ``pinball``.
+        reference: The method that the other is compared with.
+        method: The method whose skill is measured.
+
+    Returns:
+        One row for each share with ``batches`` (those with a running cell), the ``median`` skill, its ``lower`` and
+        ``upper`` quartiles and ``better``, the share of batches in which the method has a positive skill.
+    """
+    both = scores[scores["method"].isin([reference, method])]
+    totals = both.pivot_table(index=["batch", "share"], columns="method", values="pinball", aggfunc="sum").dropna()
+    skill = (1.0 - totals[method] / totals[reference]).rename("skill").reset_index()
+    grouped = skill.groupby("share")["skill"]
+    return pd.DataFrame(
+        {
+            "batches": grouped.size(),
+            "median": grouped.median(),
+            "lower": grouped.quantile(0.25),
+            "upper": grouped.quantile(0.75),
+            "better": grouped.apply(lambda values: float((values > 0).mean())),
+        }
+    ).reset_index()
+
+
+def case_summary(scores: pd.DataFrame, reference: str = "Proven", method: str = "Line") -> pd.DataFrame:
+    """How often a method beats the reference for a single running cell, and how often its median is too long.
+
+    Args:
+        scores: The output of :func:`references`, with ``cell``, ``share``, ``method``, ``pinball`` and ``error``.
+        reference: The method that the other is compared with.
+        method: The method that is summarised.
+
+    Returns:
+        One row for each share with ``cases`` (cells at that stop), ``better`` (the share of cases in which ``method``
+        has the smaller loss) and ``too_long`` (the share in which its median lies above the observed life).
+    """
+    keys = ["group", "cell", "share"] if "group" in scores else ["cell", "share"]
+    wide = scores[scores["method"].isin([reference, method])].pivot_table(
+        index=keys, columns="method", values=["pinball", "error"]
+    )
+    wide = wide.dropna()
+    frame = pd.DataFrame(
+        {
+            "better": (wide[("pinball", method)] < wide[("pinball", reference)]).astype(float),
+            "too_long": (wide[("error", method)] > 0).astype(float),
+        }
+    )
+    out = frame.groupby("share").agg(cases=("better", "size"), better=("better", "mean"), too_long=("too_long", "mean"))
+    return out.reset_index()

@@ -251,3 +251,30 @@ def test_accuracy_limits_the_vertical_axis_and_relabels_the_horizontal_one():
     spec = figure.as_dict()
     assert [s for s in spec["scales"] if s.get("aesthetic") == "y"][0]["limits"] == [0.0, 5.0]
     assert spec["layers"] and "End of the step" in str(spec)
+
+
+def test_skill_by_share_draws_the_band_the_two_lines_and_the_zero_of_the_proven_life():
+    pooled = pd.DataFrame({"share": [0.0, 0.5], "skill": [-20.0, -10.0]})
+    bands = pd.DataFrame(
+        {"share": [0.0, 0.5], "median": [-15.0, -8.0], "lower": [-20.0, -12.0], "upper": [-10.0, -4.0]}
+    )
+    figure = eol.skill_by_share(pooled, bands, ("Cells", "Batches"), ("#0369A1", "#64748B"))
+    spec = figure.as_dict()
+    geoms = [layer["geom"] for layer in spec["layers"]]
+    assert geoms.count("hline") == 1 and "ribbon" in geoms and geoms.count("line") == 1
+    assert [layer for layer in spec["layers"] if layer["geom"] == "hline"][0]["yintercept"] == 0.0
+    assert "<svg" in inline_svg(figure)
+
+
+def test_extrapolation_cuts_a_line_that_runs_off_the_axis_and_marks_the_observed_life():
+    curve = pd.DataFrame({"cycle": [0.0, 500.0, 1000.0], "loss": [0.0, 5.0, 12.0]})
+    lines = pd.DataFrame(
+        {"stop": [500.0, 1000.0], "loss0": [5.0, 12.0], "slope": [0.001, 0.01], "crossing": [20000.0, 1800.0]}
+    )
+    figure = eol.extrapolation(curve, lines, life=1900.0, colour="#0369A1", upto=2500.0)
+    spec = figure.as_dict()
+    segment = [layer for layer in spec["layers"] if layer["geom"] == "segment"][0]["data"]
+    assert list(segment["end"]) == [2500.0, 1800.0]  # the slow line is cut at the edge, the other ends at the crossing
+    assert list(segment["end_loss"]) == pytest.approx([7.0, 20.0])  # where each line is when it ends
+    assert [layer for layer in spec["layers"] if layer["geom"] == "point"][-1]["data"]["x"] == [1900.0]
+    assert "<svg" in inline_svg(figure)

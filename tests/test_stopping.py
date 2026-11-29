@@ -72,3 +72,28 @@ def test_skill_by_share_sums_the_losses_before_taking_the_ratio():
     out = stopping.skill_by_share(scores)
     assert out.loc[0, "skill"] == pytest.approx(1 - 10.0 / 40.0)  # not the mean of 0.5 and 0.83
     assert out.loc[0, "cells"] == 2 and out.loc[0, "reference"] == 20.0 and out.loc[0, "method"] == 5.0
+
+
+def test_batch_skills_give_the_spread_of_the_skill_over_batches():
+    rows = []
+    for batch, (proven, line) in enumerate(((10.0, 5.0), (10.0, 20.0), (10.0, 30.0), (10.0, 40.0))):
+        rows += [
+            {"batch": batch, "share": 0.5, "method": "Proven", "pinball": proven},
+            {"batch": batch, "share": 0.5, "method": "Line", "pinball": line},
+        ]
+    out = stopping.batch_skills(pd.DataFrame(rows))
+    assert out.loc[0, "batches"] == 4 and out.loc[0, "better"] == 0.25  # only the first batch has a positive skill
+    assert out.loc[0, "median"] == pytest.approx(np.median([0.5, -1.0, -2.0, -3.0]))
+    assert out.loc[0, "lower"] <= out.loc[0, "median"] <= out.loc[0, "upper"]
+
+
+def test_case_summary_counts_the_cells_where_the_method_wins_and_where_its_median_is_too_long():
+    rows = []
+    for cell, (proven, line, error) in {"a": (10.0, 5.0, -3.0), "b": (10.0, 50.0, 80.0), "c": (4.0, 9.0, 20.0)}.items():
+        rows += [
+            {"cell": cell, "share": 0.5, "method": "Proven", "pinball": proven, "error": -50.0},
+            {"cell": cell, "share": 0.5, "method": "Line", "pinball": line, "error": error},
+        ]
+    out = stopping.case_summary(pd.DataFrame(rows))
+    assert out.loc[0, "cases"] == 3 and out.loc[0, "better"] == pytest.approx(1 / 3)
+    assert out.loc[0, "too_long"] == pytest.approx(2 / 3)
