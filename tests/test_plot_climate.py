@@ -89,3 +89,21 @@ def test_value_draws_the_subject_heavy_and_puts_the_key_below_the_axis():
     )
     spec = climate.value(frame, "A").as_dict()
     assert spec["theme"]["legend_position"] == "bottom" and "<svg" in inline_svg(climate.value(frame, "A"))
+
+
+def test_pit_marks_the_calibrated_share_and_reliability_names_the_diagonal_and_the_base_rate():
+    histogram = pd.DataFrame({"centre": np.arange(0.05, 1.0, 0.1), "share": np.full(10, 0.1)})
+    assert "<svg" in inline_svg(climate.pit(histogram))
+    points = pd.DataFrame({"forecast": [0.1, 0.4, 0.8], "observed": [0.2, 0.4, 0.6], "count": [40, 120, 30]})
+    spec = climate.reliability(points, 0.34).as_dict()
+    assert labels_of(spec) == {"Reliable", "Base rate"} and "<svg" in inline_svg(climate.reliability(points, 0.34))
+
+
+def test_gain_shades_the_strong_seasons_on_both_sides_and_colours_a_loss_in_orange():
+    frame = pd.DataFrame({"dmi": [-0.9, -0.1, 0.2, 0.8], "gain": [0.3, -0.1, 0.05, 0.4]})
+    spec = climate.gain(frame, 0.42).as_dict()
+    rect = [layer for layer in spec["layers"] if layer["geom"] == "rect"][0]
+    assert len(rect["data"]["xmin"]) == 2 and "Strong dipole" in labels_of(spec)
+    orange = [layer for layer in spec["layers"] if layer.get("color", "").lower() == "#e26029"]
+    assert len(orange) == 1 and list(orange[0]["data"]["gain"]) == [-0.1]
+    assert "<svg" in inline_svg(climate.gain(frame.assign(gain=[0.1, 0.2, 0.3, 0.4]), 0.42))  # no loss, no orange layer

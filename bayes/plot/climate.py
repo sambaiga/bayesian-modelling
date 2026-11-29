@@ -12,9 +12,11 @@ from lets_plot import (
     element_text,
     facet_wrap,
     geom_abline,
+    geom_bar,
     geom_hline,
     geom_line,
     geom_point,
+    geom_rect,
     geom_segment,
     geom_tile,
     geom_vline,
@@ -223,3 +225,96 @@ def value(frame: pd.DataFrame, subject: str):  # noqa: ANN201
 def scale_size_manual_for(subject: str, others: list[str]):  # noqa: ANN201
     """Line weights that make the subject heavy and the others thin."""
     return scale_size_manual(values={subject: 1.6, **dict.fromkeys(others, 1.0)})
+
+
+def pit(histogram: pd.DataFrame, bins: int = 10):  # noqa: ANN201
+    """Histogram of the probability integral transform, with the share of a calibrated forecast as a dashed line.
+
+    Args:
+        histogram: Rows with ``centre`` and ``share``, from ``bayes.climate.checks.pit_histogram``.
+        bins: Number of intervals, which sets the calibrated share ``1 / bins``.
+
+    Returns:
+        The figure.
+    """
+    return (
+        ggplot(histogram, aes("centre", "share"))
+        + geom_bar(stat="identity", width=1.0 / bins * 0.9, fill=tint(BLUE, 0.55), color=BLUE, size=0.4)
+        + geom_hline(yintercept=1.0 / bins, color=SLATE, linetype="dashed", size=0.7)
+        + scale_x_continuous(limits=[0, 1], breaks=[0, 0.5, 1])
+        + scale_y_continuous(limits=[0, float(max(histogram["share"].max(), 1.0 / bins) * 1.15)])
+        + labs(x="Probability integral transform", y="Share of forecasts")
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def reliability(points: pd.DataFrame, rate: float):  # noqa: ANN201
+    """Observed frequency against forecast probability in bins, with the diagonal and the base rate.
+
+    Args:
+        points: Rows with ``forecast``, ``observed`` and ``count``.
+        rate: The frequency of the event in the sample, drawn as a dotted line.
+
+    Returns:
+        The figure.
+    """
+    names = pd.DataFrame({"x": [0.9, 0.62], "y": [0.84, rate + 0.04], "label": ["Reliable", "Base rate"]})
+    return (
+        ggplot()
+        + geom_abline(slope=1.0, intercept=0.0, color=SLATE, linetype="dashed", size=0.7)
+        + geom_hline(yintercept=rate, color=GREY, linetype="dotted", size=0.7)
+        + geom_line(aes("forecast", "observed"), data=points, color=BLUE, size=1.3)
+        + geom_point(
+            aes("forecast", "observed", size="count"), data=points, color=BLUE, shape=21, fill="white", stroke=1.1
+        )
+        + label(names, SLATE, hjust=0.5, size=5.0)
+        + scale_x_continuous(limits=[0, 1], breaks=[0, 0.5, 1])
+        + scale_y_continuous(limits=[0, 1], breaks=[0, 0.5, 1])
+        + theme(legend_position="none")
+        + labs(x="Forecast probability of a dry season", y="Observed frequency")
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def gain(frame: pd.DataFrame, threshold: float):  # noqa: ANN201
+    """The gain in CRPS of the model over climatology in each season against the dipole index of that season.
+
+    Args:
+        frame: Rows with ``dmi`` and ``gain`` (climatology minus model; positive favours the model).
+        threshold: The absolute index above which a season counts as strong; both sides are shaded.
+
+    Returns:
+        The figure.
+    """
+    low, high = float(frame["dmi"].min()) - 0.1, float(frame["dmi"].max()) + 0.1
+    top = float(frame["gain"].max()) * 1.1
+    bottom = float(frame["gain"].min()) * 1.1
+    bands = pd.DataFrame(
+        {"xmin": [low, threshold], "xmax": [-threshold, high], "ymin": [bottom] * 2, "ymax": [top] * 2}
+    )
+    worse = frame[frame["gain"] < 0]
+    better = frame[frame["gain"] >= 0]
+    plot = (
+        ggplot()
+        + geom_rect(
+            aes(xmin="xmin", xmax="xmax", ymin="ymin", ymax="ymax"),
+            data=bands,
+            fill=tint(SLATE, 0.88),
+            color="rgba(0,0,0,0)",
+        )
+        + geom_hline(yintercept=0.0, color=SLATE, size=0.8)
+        + geom_point(aes("dmi", "gain"), data=better, color=BLUE, shape=21, fill="white", size=2.8, stroke=1.2)
+    )
+    if len(worse):
+        plot += geom_point(aes("dmi", "gain"), data=worse, color=ORANGE, shape=21, fill="white", size=2.8, stroke=1.2)
+    note = pd.DataFrame({"x": [threshold + 0.03], "y": [top * 0.92], "label": ["Strong dipole"]})
+    return (
+        plot
+        + label(note, SLATE, size=5.0)
+        + scale_x_continuous(limits=[low, high])
+        + labs(x="Dipole index of the season", y="Gain in CRPS over climatology")
+        + site_theme()
+        + canvas(440, 300)
+    )
