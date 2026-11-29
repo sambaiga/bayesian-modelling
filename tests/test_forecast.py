@@ -97,3 +97,26 @@ def test_leave_one_season_out_gives_one_forecast_for_every_season_region_and_met
     assert len(scores) == 8 * 3 * 2 and set(scores["method"]) == set(methods)
     assert scores["probability"].between(0, 1).all() and scores["event"].isin([0.0, 1.0]).all()
     assert len(fits) == 8 and (scores["crps"] >= 0).all()
+
+
+def test_a_method_gives_the_same_forecasts_whatever_else_is_run_with_it():
+    frame = synthetic(seasons=6)
+    config = {"draws": 100, "tune": 100, "chains": 2}
+    only = forecast.leave_one_season_out(frame, {"Climatology": None}, 3, config)[0]
+    both = forecast.leave_one_season_out(
+        frame, {"Climatology": None, "Partial": ("partial", model.PRIORS["Weak"])}, 3, config
+    )[0]
+    both = both[both["method"] == "Climatology"].reset_index(drop=True)
+    assert both["crps"].to_numpy() == pytest.approx(only["crps"].to_numpy(), abs=1e-12)
+
+
+def test_the_interval_the_pit_and_the_probability_are_consistent_with_the_draws():
+    scores = forecast.leave_one_season_out(
+        synthetic(seasons=6), {"Climatology": None}, 1, {"draws": 50, "tune": 50, "chains": 1}
+    )[0]
+    assert (scores["lower"] < scores["median"]).all() and (scores["median"] < scores["upper"]).all()
+    assert scores["pit"].between(0, 1).all()
+    inside = (scores["observed"] >= scores["lower"]) & (scores["observed"] <= scores["upper"])
+    assert (
+        inside == scores["pit"].between(0.05, 0.95)
+    ).mean() > 0.9  # the PIT is the same information, up to the draws

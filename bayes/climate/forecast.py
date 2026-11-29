@@ -96,18 +96,21 @@ def leave_one_season_out(
         config: ``draws``, ``tune`` and ``chains`` of the sampler.
 
     Returns:
-        One row for each season, region and method with ``crps``, ``probability`` (of the lower tercile), ``event`` and
-        ``median``, and one row for each fit with its ``divergences``.
+        One row for each season, region and method with ``crps``, ``probability`` (of the lower tercile), ``event``,
+        ``median``, the central 90% interval (``lower`` and ``upper``), the probability integral transform ``pit`` and
+        the standardised ``observed`` total, and one row for each fit with its ``divergences``. The stream of random
+        draws of a fold depends only on the seed, the season and the position of the method, so a method gives the same
+        forecasts whichever other methods are run with it.
     """
     config = config or {"draws": 500, "tune": 500, "chains": 4}
-    generator = np.random.default_rng(seed)
     rows, fits = [], []
     for season in sorted(frame["season"].unique()):
         train, test = frame[frame["season"] != season], frame[frame["season"] == season]
         data = climate_model.prepare(train, test)
         region, truth, cutoff = data["test_region"], data["test_y"], data["cutoff"]
         counts = train.groupby("region").size().reindex(data["regions"]).to_numpy()
-        for name, setting in methods.items():
+        for position, (name, setting) in enumerate(methods.items()):
+            generator = np.random.default_rng([seed, int(season), position])  # one stream for each fold and method
             if setting is None:
                 draws = np.column_stack([climatology(int(counts[r]), 1, generator)[:, 0] for r in region])
             else:
@@ -126,6 +129,9 @@ def leave_one_season_out(
                         "probability": (draws < cutoff[region][None, :]).mean(axis=0),
                         "event": (truth < cutoff[region]).astype(float),
                         "median": np.median(draws, axis=0),
+                        "lower": np.quantile(draws, 0.05, axis=0),
+                        "upper": np.quantile(draws, 0.95, axis=0),
+                        "pit": (draws <= truth[None, :]).mean(axis=0),
                         "observed": truth,
                     }
                 )
