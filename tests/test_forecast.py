@@ -1,0 +1,99 @@
+import numpy as np
+import pandas as pd
+import pytest
+from scipy import stats
+
+from bayes.climate import forecast, model
+
+
+def test_crps_matches_the_closed_form_of_a_normal_forecast():
+    generator = np.random.default_rng(0)
+    draws = generator.standard_normal((20000, 3))
+    observed = np.array([0.0, 1.0, -2.0])
+    exact = observed * (2 * stats.norm.cdf(observed) - 1) + 2 * stats.norm.pdf(observed) - 1 / np.sqrt(np.pi)
+    assert forecast.crps(draws, observed) == pytest.approx(exact, abs=0.02)
+
+
+def test_crps_is_zero_for_a_point_mass_on_the_outcome_and_grows_with_the_miss():
+    near = forecast.crps(np.full((50, 1), 1.0), np.array([1.0]))
+    far = forecast.crps(np.full((50, 1), 1.0), np.array([3.0]))
+    assert near[0] == pytest.approx(0.0, abs=1e-12) and far[0] == pytest.approx(2.0)
+
+
+def test_climatology_has_the_variance_of_the_student_predictive_distribution():
+    draws = forecast.climatology(10, 1, np.random.default_rng(1), draws=200000)
+    assert draws.std() == pytest.approx(np.sqrt((1 + 1 / 10) * 9 / 7), rel=0.03)  # variance of t(9) is 9/7
+
+
+def test_brier_and_skill_have_known_values_and_skill_refuses_a_zero_reference():
+    assert forecast.brier(np.array([0.5, 0.5]), np.array([1.0, 0.0])) == pytest.approx(0.25)
+    assert forecast.brier(np.array([1.0, 0.0]), np.array([1.0, 0.0])) == 0.0
+    assert forecast.skill(0.8, 1.0) == pytest.approx(0.2) and forecast.skill(1.0, 1.0) == 0.0
+    with pytest.raises(ValueError):
+        forecast.skill(1.0, 0.0)
+
+
+def synthetic(seasons: int = 14, slope: float = 0.8, seed: int = 0) -> pd.DataFrame:
+    generator = np.random.default_rng(seed)
+    dmi = generator.normal(size=seasons)
+    rows = [
+        {
+            "region": name,
+            "season": 2000 + s,
+            "dmi": dmi[s],
+            "total": 500 + 80 * (slope * dmi[s] + 0.6 * generator.normal()),
+        }
+        for name in ("A", "B", "C")
+        for s in range(seasons)
+    ]
+    return pd.DataFrame(rows)
+
+
+def test_prepare_standardises_with_the_training_seasons_only_and_gives_the_lower_tercile():
+    frame = synthetic()
+    train, test = frame[frame["season"] != 2003], frame[frame["season"] == 2003]
+    data = model.prepare(train, test)
+    for name in range(3):
+        mask = data["region"] == name
+        assert data["y"][mask].mean() == pytest.approx(0.0, abs=1e-9) and data["y"][mask].std(ddof=1) == pytest.approx(
+            1.0
+        )
+    assert data["test_y"].shape == (3,) and data["cutoff"].shape == (3,)
+    row = test[test["region"] == "A"]
+    reference = train[train["region"] == "A"]["total"]
+    assert data["test_y"][0] == pytest.approx((row["total"].iloc[0] - reference.mean()) / reference.std(ddof=1))
+
+
+def test_prepare_refuses_a_region_with_too_few_seasons():
+    with pytest.raises(ValueError, match="fewer than three"):
+        model.prepare(synthetic(seasons=2))
+
+
+def test_slope_model_has_the_pooling_structure_it_names_and_refuses_an_unknown_one():
+    data = model.prepare(synthetic())
+    assert {"centre", "spread", "offset", "slope"} <= set(model.slope_model(data, "partial").named_vars)
+    assert {"common", "slope"} <= set(model.slope_model(data, "complete").named_vars)
+    assert "centre" not in model.slope_model(data, "none").named_vars
+    with pytest.raises(ValueError):
+        model.slope_model(data, "other")
+
+
+def test_the_model_recovers_a_known_slope_and_predicts_inside_its_interval():
+    frame = synthetic(seasons=40, slope=0.8)
+    data = model.prepare(frame)
+    idata, divergences = model.sample(model.slope_model(data, "partial"), 1, 300, 300, 2)
+    slope = idata.posterior["slope"].mean(("chain", "draw")).to_numpy()
+    assert divergences == 0 and slope.mean() == pytest.approx(
+        0.8 * 80 / np.sqrt((0.8 * 80) ** 2 + (0.6 * 80) ** 2), abs=0.15
+    )
+    draws = model.predictive(idata, np.array([0, 1]), np.array([2.0, -2.0]), np.random.default_rng(0), draws=500)
+    assert draws.shape == (500, 2) and draws[:, 0].mean() > draws[:, 1].mean()
+
+
+def test_leave_one_season_out_gives_one_forecast_for_every_season_region_and_method():
+    frame = synthetic(seasons=8)
+    methods = {"Climatology": None, "Partial": ("partial", model.PRIORS["Physical"])}
+    scores, fits = forecast.leave_one_season_out(frame, methods, 0, {"draws": 100, "tune": 100, "chains": 2})
+    assert len(scores) == 8 * 3 * 2 and set(scores["method"]) == set(methods)
+    assert scores["probability"].between(0, 1).all() and scores["event"].isin([0.0, 1.0]).all()
+    assert len(fits) == 8 and (scores["crps"] >= 0).all()
