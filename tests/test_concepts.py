@@ -1,3 +1,4 @@
+import matplotlib as mpl
 import numpy as np
 import pytest
 
@@ -25,6 +26,7 @@ def test_every_icon_that_the_diagrams_use_exists_in_the_font():
         concepts.none(CELLS, HELD, COLOURS),
         concepts.partial(CELLS, HELD, COLOURS),
         concepts.decision(),
+        concepts.dipole(),
     ]
     glyphs = {text for figure in figures for text in texts(figure) if len(text) == 1}
     assert len(glyphs) >= 8  # the batteries, the curves, the group, the layers, the signpost and the rest
@@ -80,3 +82,34 @@ def test_a_pooling_panel_is_about_as_tall_as_it_is_wide_and_holds_all_its_marks(
         assert height == concepts.PANEL_HEIGHT
         for text in figure.axes[0].texts:
             assert 0.0 <= text.get_position()[1] <= height  # nothing is drawn above the panel
+
+
+def test_the_dipole_scene_names_what_it_shows_and_keeps_every_mark_inside_the_canvas():
+    figure = concepts.dipole()
+    names = {
+        "East Africa",
+        "Warm west",
+        "Cool east",
+        "Dipole: west minus east",
+        "warmer than usual",
+        "cooler than usual",
+    }
+    assert names <= set(texts(figure))
+    width, height = (size * 25.4 for size in figure.get_size_inches())
+    assert width == pytest.approx(concepts.WIDTH, abs=0.5) and height == pytest.approx(72.0, abs=0.5)
+    for text in figure.axes[0].texts:
+        x, y = text.get_position()
+        assert 0.0 <= x <= concepts.WIDTH and 0.0 <= y <= 72.0  # nothing is drawn outside the canvas
+
+
+def test_the_dipole_scene_spends_orange_only_on_the_warm_west_and_never_on_a_large_area():
+    figure = concepts.dipole()
+    saturated = concepts.ORANGE.lower()
+    glyphs = [text for text in figure.axes[0].texts if text.get_color().lower() == saturated]
+    assert len(glyphs) == 1  # the thermometer of the warm west
+    discs = [
+        patch
+        for patch in figure.axes[0].patches
+        if patch.get_facecolor()[:3] == pytest.approx(mpl.colors.to_rgb(concepts.ORANGE), abs=1e-3)
+    ]
+    assert len(discs) == 1 and discs[0].get_width() < 8.0  # the sun, a small mark; every orange area is a pale tint
