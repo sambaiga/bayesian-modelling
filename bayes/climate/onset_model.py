@@ -1,0 +1,209 @@
+"""Bayesian survival regression of the onset of the rains on the pre-season dipole index, for several regions.
+
+The time from 1 November to the onset is Weibull. The logarithm of its scale is a line in the standardised index, so a
+negative slope means that a positive dipole brings the rains earlier, by the same proportion in every season. A season
+without an onset in the search window is right-censored: it enters through the survival function at the end of the
+window and not through the density, which is what keeps the late seasons in the sample. The levels of pooling are those
+of :mod:`bayes.climate.model`: the intercepts and the slopes of the regions are drawn from common distributions, with
+the offsets sampled non-centred, and the regions of one season may share a season effect, because they share the ocean.
+
+Times are counted in units of ``SCALE`` days, which keeps the parameters near one for the sampler.
+"""
+
+from __future__ import annotations
+
+from typing import Any
+
+import numpy as np
+import pandas as pd
+import pymc as pm
+
+from bayes.climate.indices import standardise
+from bayes.inference import dataset
+
+SCALE = 50.0  # days in one unit of time
+POOLING = ("partial", "complete", "none")
+PRIORS = {
+    "Physical": (-0.15, 0.15),  # a positive dipole brings the rains earlier, by a modest share of the onset day
+    "Weak": (0.0, 0.5),  # no sign, and wide enough for a change of half the onset day in one standard deviation
+}
+
+
+def prepare(train: pd.DataFrame, test: pd.DataFrame | None = None) -> dict[str, Any]:
+    """Order the records by region and season and standardise the index with the training seasons only.
+
+    Args:
+        train: Rows with ``region``, ``season``, ``time`` (days elapsed), ``event`` and ``dmi``, one for each region and
+            season; the index is one value for each season.
+        test: Rows of held-out seasons with the same columns, standardised with the statistics of ``train``; ``None``
+            for no test rows.
+
+    Returns:
+        ``regions``, ``seasons`` and, for the training rows, ``region`` and ``season`` (integer codes), ``x`` (the
+        standardised index), ``time`` (days elapsed) and ``event``; with test rows also ``test_region``, ``test_x``,
+        ``test_time`` and ``test_event``.
+
+    Raises:
+        ValueError: If a region has fewer than three training seasons, if a season has two different values of the
+            index, or if a test region is not in the training data.
+    """
+    ordered = train.sort_values(["region", "season"]).reset_index(drop=True)
+    regions = sorted(ordered["region"].unique())
+    counts = ordered.groupby("region").size()
+    if (counts < 3).any():
+        raise ValueError(f"region {counts[counts < 3].index[0]} has fewer than three training seasons")
+    if (ordered.groupby("season")["dmi"].nunique() > 1).any():
+        raise ValueError("a season must have one value of the index for every region")
+    per_season = ordered.drop_duplicates("season")["dmi"].to_numpy(float)
+    seasons = sorted(ordered["season"].unique())
+    region_code = {name: number for number, name in enumerate(regions)}
+    out: dict[str, Any] = {
+        "regions": regions,
+        "seasons": seasons,
+        "region": ordered["region"].map(region_code).to_numpy(),
+        "season": ordered["season"].map({season: number for number, season in enumerate(seasons)}).to_numpy(),
+        "x": standardise(ordered["dmi"].to_numpy(float), per_season),
+        "time": ordered["time"].to_numpy(float),
+        "event": ordered["event"].to_numpy(bool),
+    }
+    if test is not None:
+        if not set(test["region"]) <= set(regions):
+            raise ValueError("a test region is not in the training data")
+        out["test_region"] = test["region"].map(region_code).to_numpy()
+        out["test_x"] = standardise(test["dmi"].to_numpy(float), per_season)
+        out["test_time"] = test["time"].to_numpy(float)
+        out["test_event"] = test["event"].to_numpy(bool)
+    return out
+
+
+def onset_model(
+    data: dict,
+    pooling: str = "partial",
+    prior: tuple[float, float] = PRIORS["Physical"],
+    shared_season: bool = False,
+) -> pm.Model:
+    """The Weibull regression of the time to onset on the standardised index, with a slope for each region.
+
+    Args:
+        data: The output of :func:`prepare`.
+        pooling: ``"partial"``, ``"complete"`` or ``"none"`` for the slopes.
+        prior: Mean and standard deviation of the normal prior of the slope, or of its mean under partial pooling.
+        shared_season: Whether to add an effect on the log scale that the regions of a season share.
+
+    Returns:
+        The PyMC model with the times attached, censored where no onset was seen.
+
+    Raises:
+        ValueError: If ``pooling`` is not one of ``POOLING``.
+    """
+    if pooling not in POOLING:
+        raise ValueError(f"pooling must be one of {POOLING}, got {pooling!r}")
+    region = np.asarray(data["region"])
+    time = np.asarray(data["time"], dtype=float) / SCALE
+    upper = np.where(np.asarray(data["event"], dtype=bool), np.inf, time)  # a record at its upper bound is censored
+    coords = {"region": data["regions"], "obs": np.arange(region.size), "season": data["seasons"]}
+    with pm.Model(coords=coords) as model:
+        shape = pm.LogNormal("shape", np.log(2.5), 0.4)
+        level = pm.Normal("level", np.log(0.8), 0.5)
+        level_spread = pm.HalfNormal("level_spread", 0.3)
+        level_offset = pm.Normal("level_offset", 0.0, 1.0, dims="region")
+        intercept = pm.Deterministic("intercept", level + level_spread * level_offset, dims="region")
+        if pooling == "partial":
+            centre = pm.Normal("centre", *prior)
+            spread = pm.HalfNormal("spread", 0.15)
+            offset = pm.Normal("offset", 0.0, 1.0, dims="region")
+            slope = pm.Deterministic("slope", centre + spread * offset, dims="region")
+        elif pooling == "complete":
+            common = pm.Normal("common", *prior)
+            slope = pm.Deterministic("slope", common + pm.math.zeros(len(data["regions"])), dims="region")
+        else:
+            slope = pm.Normal("slope", *prior, dims="region")
+        log_scale = intercept[region] + slope[region] * np.asarray(data["x"])
+        if shared_season:
+            season_scale = pm.HalfNormal("season_scale", 0.3)
+            season_offset = pm.Normal("season_offset", 0.0, 1.0, dims="season")
+            log_scale = log_scale + season_scale * season_offset[np.asarray(data["season"])]
+        pm.Censored(
+            "time",
+            pm.Weibull.dist(alpha=shape, beta=pm.math.exp(log_scale)),
+            lower=None,
+            upper=upper,
+            observed=time,
+            dims="obs",
+        )
+    return model
+
+
+def predictive(
+    idata, region: np.ndarray, x: np.ndarray, generator: np.random.Generator, draws: int = 1000
+) -> np.ndarray:
+    """Draws of the time to onset of new seasons, in days from 1 November, from the posterior predictive distribution.
+
+    The draws are not censored: a draw beyond the search window is a season in which the onset would come after it.
+    With a shared season effect one effect is drawn for each posterior sample and shared by every column, so the columns
+    are taken to be the regions of one new season.
+
+    Args:
+        idata: A fit of :func:`onset_model`.
+        region: Region index of each new forecast.
+        x: Standardised index of each new forecast.
+        generator: Source of the random draws.
+        draws: Number of draws.
+
+    Returns:
+        An array of shape ``(draws, len(x))`` in days elapsed since 1 November.
+    """
+    posterior = dataset(idata).stack(sample=("chain", "draw"))
+    pick = generator.choice(posterior.sizes["sample"], size=draws, replace=posterior.sizes["sample"] < draws)
+    intercept = posterior["intercept"].transpose("sample", "region").to_numpy()[pick]
+    slope = posterior["slope"].transpose("sample", "region").to_numpy()[pick]
+    shape = posterior["shape"].to_numpy()[pick][:, None]
+    region, x = np.asarray(region), np.asarray(x, dtype=float)
+    log_scale = intercept[:, region] + slope[:, region] * x[None, :]
+    if "season_scale" in posterior:
+        log_scale = log_scale + posterior["season_scale"].to_numpy()[pick][:, None] * generator.standard_normal(
+            (draws, 1)
+        )
+    return SCALE * np.exp(log_scale) * generator.weibull(shape, size=log_scale.shape)
+
+
+def prior_times(data: dict, pooling: str, prior: tuple[float, float], draws: int = 2000, seed: int = 0) -> np.ndarray:
+    """Onset times that a prior implies for a season of average index, for a prior predictive check.
+
+    Args:
+        data: The output of :func:`prepare`.
+        pooling: The level of pooling of the model.
+        prior: Mean and standard deviation of the prior of the slope.
+        draws: Number of draws.
+        seed: Seed of the draws.
+
+    Returns:
+        An array of shape ``(draws, regions)`` in days since 1 November, for a standardised index of zero.
+    """
+    with onset_model(data, pooling, prior):
+        drawn = dataset(pm.sample_prior_predictive(draws, random_seed=seed), "prior")
+    generator = np.random.default_rng(seed)
+    count = len(data["regions"])
+    scale = np.exp(drawn["intercept"].to_numpy().reshape(-1, count))
+    shape = drawn["shape"].to_numpy().reshape(-1, 1)
+    return SCALE * scale * generator.weibull(shape, size=scale.shape)
+
+
+def days_per_deviation(idata) -> np.ndarray:
+    """The change of the median onset day for one standard deviation more of the index, for each region.
+
+    The median of a Weibull time is ``scale * ln(2) ** (1 / shape)``, so a slope ``b`` on the log scale multiplies it by
+    ``exp(b)`` for one standard deviation. The change is taken from a season of average index.
+
+    Args:
+        idata: A fit of :func:`onset_model`.
+
+    Returns:
+        An array of shape ``(samples, regions)`` in days; negative when a positive dipole brings the rains earlier.
+    """
+    posterior = dataset(idata).stack(sample=("chain", "draw"))
+    intercept = posterior["intercept"].transpose("sample", "region").to_numpy()
+    slope = posterior["slope"].transpose("sample", "region").to_numpy()
+    shape = posterior["shape"].to_numpy()[:, None]
+    median = SCALE * np.exp(intercept) * np.log(2.0) ** (1.0 / shape)
+    return median * (np.exp(slope) - 1.0)
