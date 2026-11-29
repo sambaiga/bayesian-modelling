@@ -90,6 +90,11 @@ def test_value_draws_the_subject_heavy_and_puts_the_key_below_the_axis():
     )
     spec = climate.value(frame, "A").as_dict()
     assert spec["theme"]["legend_position"] == "bottom" and "<svg" in inline_svg(climate.value(frame, "A"))
+    band = pd.DataFrame({"ratio": ratios, "lower": ratios - 0.1, "upper": ratios + 0.1})
+    banded = climate.value(frame, "A", band).as_dict()
+    assert [layer["geom"] for layer in banded["layers"]][0] == "ribbon" and "<svg" in inline_svg(
+        climate.value(frame, "A", band)
+    )
 
 
 def test_pit_marks_the_calibrated_share_and_reliability_names_the_diagonal_and_the_base_rate():

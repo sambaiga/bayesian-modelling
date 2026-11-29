@@ -17,6 +17,7 @@ from lets_plot import (
     geom_line,
     geom_point,
     geom_rect,
+    geom_ribbon,
     geom_segment,
     geom_tile,
     geom_vline,
@@ -83,8 +84,11 @@ def slope_priors(priors: dict[str, tuple[float, float]], observed: np.ndarray): 
     peak = float(rows["y"].max())
     labels = pd.DataFrame(
         {
-            "x": [priors[names[0]][0] + 0.55, 0.45],
-            "y": [norm.pdf(priors[names[0]][0] + 0.55, *priors[names[0]]) + 0.12 * peak, 0.34 * peak],
+            "x": [priors[names[0]][0] + 0.55, -0.95],
+            "y": [
+                norm.pdf(priors[names[0]][0] + 0.55, *priors[names[0]]) + 0.12 * peak,
+                norm.pdf(-0.95, *priors[names[1]]) + 0.12 * peak,
+            ],
             "label": [names[0], names[1]],
         }
     )
@@ -101,7 +105,7 @@ def slope_priors(priors: dict[str, tuple[float, float]], observed: np.ndarray): 
         + scale_color_manual(values=look)
         + scale_linetype_manual(values={names[0]: "solid", names[1]: "dashed"})
         + scale_x_continuous(limits=[-1.6, 1.6], breaks=[-1, 0, 1])
-        + labs(x="Slope of the seasonal total on the dipole (standard deviations)", y="")
+        + labs(x="Slope on the dipole (standard deviations)", y="")
         + theme(axis_line_y=element_blank(), axis_text_y=element_blank(), axis_ticks_y=element_blank())
         + site_theme()
         + canvas(440, 300)
@@ -195,12 +199,13 @@ def skill(table: pd.DataFrame, reference: str, title: str):  # noqa: ANN201
     )
 
 
-def value(frame: pd.DataFrame, subject: str):  # noqa: ANN201
+def value(frame: pd.DataFrame, subject: str, band: pd.DataFrame | None = None):  # noqa: ANN201
     """The relative economic value of each forecast against the cost-loss ratio, with a one-row key below the axis.
 
     Args:
         frame: Rows with ``method``, ``ratio`` and ``value``.
         subject: The method drawn heavy and in blue.
+        band: Rows with ``ratio``, ``lower`` and ``upper`` of an interval for the subject, drawn as a pale band.
 
     Returns:
         The figure.
@@ -214,8 +219,17 @@ def value(frame: pd.DataFrame, subject: str):  # noqa: ANN201
         raise ValueError("colour identifies at most three lines here: the subject and two others")
     colours = {subject: BLUE, **dict(zip(others, [SLATE, tint(SLATE, 0.2)], strict=False))}
     dashes = {subject: "solid", **{name: ("dashed" if index else "solid") for index, name in enumerate(others)}}
+    plot = ggplot(frame, aes("ratio", "value", color="method", linetype="method", size="method"))
+    if band is not None:
+        plot += geom_ribbon(
+            aes(x="ratio", ymin="lower", ymax="upper"),
+            data=band,
+            fill=tint(BLUE, 0.85),
+            color="rgba(0,0,0,0)",
+            inherit_aes=False,
+        )
     return (
-        ggplot(frame, aes("ratio", "value", color="method", linetype="method", size="method"))
+        plot
         + geom_hline(yintercept=0.0, color=SLATE, linetype="dotted", size=0.5)
         + geom_line()
         + scale_color_manual(values=colours)
@@ -247,7 +261,7 @@ def pit(histogram: pd.DataFrame, bins: int = 10):  # noqa: ANN201
     """
     return (
         ggplot(histogram, aes("centre", "share"))
-        + geom_bar(stat="identity", width=1.0 / bins * 0.9, fill=tint(BLUE, 0.55), color=BLUE, size=0.4)
+        + geom_bar(stat="identity", width=0.9, fill=tint(BLUE, 0.55), color=BLUE, size=0.4)
         + geom_hline(yintercept=1.0 / bins, color=SLATE, linetype="dashed", size=0.7)
         + scale_x_continuous(limits=[0, 1], breaks=[0, 0.5, 1])
         + scale_y_continuous(limits=[0, float(max(histogram["share"].max(), 1.0 / bins) * 1.15)])
@@ -317,7 +331,7 @@ def gain(frame: pd.DataFrame, threshold: float):  # noqa: ANN201
     )
     if len(worse):
         plot += geom_point(aes("dmi", "gain"), data=worse, color=ORANGE, shape=21, fill="white", size=2.8, stroke=1.2)
-    note = pd.DataFrame({"x": [threshold + 0.03], "y": [top * 0.92], "label": ["Strong dipole"]})
+    note = pd.DataFrame({"x": [low + 0.03], "y": [top * 0.92], "label": ["Strong dipole"]})
     return (
         plot
         + label(note, SLATE, size=5.0)
