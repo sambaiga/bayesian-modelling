@@ -169,3 +169,85 @@ def test_paths_draw_a_dashed_future_only_for_cells_that_are_still_running():
     assert "<svg" in inline_svg(none_running)
     layers = none_running.as_dict()["layers"]
     assert not [layer for layer in layers if layer["geom"] == "line" and layer.get("linetype") == "dashed"]
+
+
+def test_censoring_bias_draws_one_line_for_each_method_with_the_truth_marked():
+    study = pd.DataFrame(
+        {
+            "stop": [500.0, 600.0] * 3,
+            "method": ["drop"] * 2 + ["stop_as_failure"] * 2 + ["censored"] * 2,
+            "median": [330.0, 380.0, 430.0, 500.0, 400.0, 450.0],
+            "truth": 456.0,
+        }
+    )
+    methods = {"censored": "#0369A1", "drop": "#64748B", "stop_as_failure": "#E26029"}
+    names = {"censored": "Censored fit", "drop": "Running cells dropped", "stop_as_failure": "Stop as failure"}
+    figure = eol.censoring_bias(study, methods, names)
+    spec = figure.as_dict()
+    hline = [layer for layer in spec["layers"] if layer["geom"] == "hline"][0]
+    assert hline["yintercept"] == 456.0
+    assert {"Censored fit", "Stop as failure"} <= set(spec["data"]["label"])
+    assert "<svg" in inline_svg(figure)
+
+
+def test_knee_draws_the_diagonal_and_the_slopes_in_points_per_100_cycles():
+    slopes = pd.DataFrame({"cell": ["A_1", "B_1"], "early": [0.02, 0.05], "late": [0.05, 0.01], "ratio": [2.5, 0.2]})
+    tab = pd.DataFrame({"cell": ["A_1", "B_1"], "CellType": ["A", "B"], "eol": [600.0, 900.0]})
+    figure = eol.knee(slopes, tab, COLOURS)
+    spec = figure.as_dict()
+    assert [layer for layer in spec["layers"] if layer["geom"] == "abline"][0]["slope"] == 1.0
+    assert sorted(spec["data"]["early"]) == [2.0, 5.0] and sorted(spec["data"]["late"]) == [1.0, 5.0]
+    assert "<svg" in inline_svg(figure)
+
+
+def test_quote_by_stop_draws_one_interval_per_prior_and_stop_with_the_observed_line():
+    rows = pd.DataFrame(
+        {
+            "stop": [500.0] * 4 + [600.0] * 4,
+            "prior": ["Wide", "Wide", "Tight", "Tight"] * 2,
+            "chemistry": ["A", "B"] * 4,
+            "lower": [400.0, 500.0, 450.0, 520.0, 330.0, 520.0, 340.0, 530.0],
+            "median": [900.0, 950.0, 800.0, 850.0, 470.0, 780.0, 480.0, 790.0],
+            "upper": [9000.0, 9500.0, 2000.0, 2100.0, 540.0, 1400.0, 520.0, 1300.0],
+        }
+    )
+    figure = eol.quote_by_stop(rows, "A", 533.0, {"Wide": "#64748B", "Tight": "#0369A1"}, upto=2500.0, spread=10.0)
+    spec = figure.as_dict()
+    data = spec["data"]
+    assert [layer for layer in spec["layers"] if layer["geom"] == "hline"][0]["yintercept"] == 533.0
+    assert len(data["x"]) == 4 and max(data["upper"]) == 2500.0  # chemistry A only; the long interval is cut
+    assert sorted(set(data["x"])) == [495.0, 505.0, 595.0, 605.0]  # two priors side by side at each stop
+    assert "<svg" in inline_svg(figure)
+
+
+def test_accuracy_takes_the_line_type_of_each_method_when_given():
+    summary = pd.DataFrame({"stop": [500.0, 600.0] * 2, "method": ["A"] * 2 + ["B"] * 2, "value": [1.0, 2.0, 2.0, 3.0]})
+    figure = eol.accuracy(
+        summary, "value", "Value", {"A": "#0369A1", "B": "#64748B"}, linetypes={"A": "solid", "B": "dotted"}
+    )
+    scale = [s for s in figure.as_dict()["scales"] if s.get("aesthetic") == "linetype"][0]
+    assert scale["values"] == ["solid", "dotted"]
+
+
+def test_censoring_bias_can_draw_the_share_above_the_truth_with_a_line_at_one_half():
+    study = pd.DataFrame(
+        {
+            "stop": [500.0, 600.0],
+            "method": ["drop", "drop"],
+            "median": [300.0, 350.0],
+            "above": [0.1, 0.3],
+            "truth": 368.0,
+        }
+    )
+    figure = eol.censoring_bias(study, {"drop": "#64748B"}, {"drop": "Dropped"}, value="above")
+    spec = figure.as_dict()
+    assert [layer for layer in spec["layers"] if layer["geom"] == "hline"][0]["yintercept"] == 0.5
+    assert spec["mapping"]["y"] == "above"
+
+
+def test_accuracy_limits_the_vertical_axis_and_relabels_the_horizontal_one():
+    summary = pd.DataFrame({"stop": [600.0, 700.0], "method": ["A", "A"], "value": [1.0, 2.0]})
+    figure = eol.accuracy(summary, "value", "Value", {"A": "#0369A1"}, ylim=(0.0, 5.0), xlabel="End of the step")
+    spec = figure.as_dict()
+    assert [s for s in spec["scales"] if s.get("aesthetic") == "y"][0]["limits"] == [0.0, 5.0]
+    assert spec["layers"] and "End of the step" in str(spec)
