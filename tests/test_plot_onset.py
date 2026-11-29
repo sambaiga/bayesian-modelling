@@ -58,3 +58,31 @@ def test_relation_has_a_panel_for_each_region_a_fitted_line_and_orange_for_a_cen
     spec = figure.as_dict()
     assert spec["facet"]["facets"] == "region" and "<svg" in inline_svg(figure)
     assert sum(1 for layer in spec["layers"] if layer.get("color", "").lower() == "#e26029") == 1
+
+
+def test_loss_curve_marks_the_best_day_the_plateau_and_the_median_and_draws_no_orange():
+    from bayes.climate import decision
+
+    draws = np.random.default_rng(0).gamma(6.0, 7.0, 4000)
+    days = np.arange(0.0, 93.0)
+    best = decision.optimal_day(draws, days)
+    figure = onset.loss_curve(days, best.pop("curve"), best)
+    spec = figure.as_dict()
+    assert labels_of(spec) == {"Median onset", "Least loss"}
+    assert not [layer for layer in spec["layers"] if layer.get("color", "").lower() == "#e26029"]
+    assert "<svg" in inline_svg(figure)
+
+
+def test_densities_write_the_share_of_each_case_after_the_window_and_refuse_other_counts():
+    import pytest
+
+    generator = np.random.default_rng(0)
+    early, late = generator.gamma(6.0, 5.0, 3000), generator.gamma(6.0, 9.0, 3000)
+    figure = onset.densities({"Positive dipole": early, "Negative dipole": late})
+    spec = figure.as_dict()
+    shares = labels_of(spec)
+    assert len(shares) == 2 and all(text.endswith("after the window") for text in shares)
+    assert f"{float((late > onset.WINDOW).mean()):.0%} after the window" in shares
+    assert "<svg" in inline_svg(figure)
+    with pytest.raises(ValueError, match="subject and one comparison"):
+        onset.densities({"Only": early})

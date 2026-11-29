@@ -140,29 +140,41 @@ def drivers(table: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def slope_priors(priors: dict[str, tuple[float, float]], observed: np.ndarray):  # noqa: ANN201
+def slope_priors(  # noqa: ANN201
+    priors: dict[str, tuple[float, float]],
+    observed: np.ndarray,
+    limits: tuple[float, float] = (-1.6, 1.6),
+    xlabel: str = "Slope on the dipole (standard deviations)",
+    anchors: tuple[float, float] | None = None,
+):
     """The prior densities of the slope, with the correlation of each region in the data as a hollow point.
 
     Args:
         priors: Mean and standard deviation of each prior, the first being the subject.
-        observed: The correlation of each region.
+        observed: The value of each region in the data, drawn as hollow points on the axis.
+        limits: Range of the horizontal axis.
+        xlabel: Title of the horizontal axis.
+        anchors: Horizontal position of the label of each prior; by default the first sits right of the peak of the
+            subject and the second at ``-0.95``.
 
     Returns:
         The figure.
     """
-    grid = np.linspace(-1.6, 1.6, 400)
+    grid = np.linspace(limits[0], limits[1], 400)
+    breaks = [-1, 0, 1] if limits == (-1.6, 1.6) else list(np.round(np.linspace(limits[0], limits[1], 5), 2))
     rows = pd.concat(
         [pd.DataFrame({"x": grid, "y": norm.pdf(grid, *setting), "prior": name}) for name, setting in priors.items()]
     )
     names = list(priors)
     look = {names[0]: BLUE, names[1]: SLATE}
     peak = float(rows["y"].max())
+    first, second = anchors if anchors is not None else (priors[names[0]][0] + 0.55, -0.95)
     labels = pd.DataFrame(
         {
-            "x": [priors[names[0]][0] + 0.55, -0.95],
+            "x": [first, second],
             "y": [
-                norm.pdf(priors[names[0]][0] + 0.55, *priors[names[0]]) + 0.12 * peak,
-                norm.pdf(-0.95, *priors[names[1]]) + 0.12 * peak,
+                norm.pdf(first, *priors[names[0]]) + 0.12 * peak,
+                norm.pdf(second, *priors[names[1]]) + 0.12 * peak,
             ],
             "label": [names[0], names[1]],
         }
@@ -179,24 +191,32 @@ def slope_priors(priors: dict[str, tuple[float, float]], observed: np.ndarray): 
         + label(labels.iloc[[1]], SLATE, size=5.4)
         + scale_color_manual(values=look)
         + scale_linetype_manual(values={names[0]: "solid", names[1]: "dashed"})
-        + scale_x_continuous(limits=[-1.6, 1.6], breaks=[-1, 0, 1])
-        + labs(x="Slope on the dipole (standard deviations)", y="")
+        + scale_x_continuous(limits=list(limits), breaks=breaks)
+        + labs(x=xlabel, y="")
         + theme(axis_line_y=element_blank(), axis_text_y=element_blank(), axis_ticks_y=element_blank())
         + site_theme()
         + canvas(440, 300)
     )
 
 
-def posterior(draws: dict[str, np.ndarray], prior: tuple[float, float], interval: tuple[float, float]):  # noqa: ANN201
-    """The common slope before and after the data, with the interval of resampled seasons below it.
+def posterior(  # noqa: ANN201
+    draws: dict[str, np.ndarray],
+    prior: tuple[float, float],
+    interval: tuple[float, float] | None = None,
+    limits: tuple[float, float] = (-0.4, 1.35),
+    xlabel: str = "Common slope on the dipole (standard deviations)",
+):
+    """The common slope before and after the data, with an optional interval from another method below it.
 
-    Three curves are drawn: the prior, a posterior that treats the totals as independent, and the posterior with a
-    shared season effect.
+    Three curves are drawn: the prior, a posterior that is the comparison, and the posterior that is the subject. Each
+    label sits on the flank of its own curve, so that the figure needs no key.
 
     Args:
-        draws: Posterior draws of the common slope, the subject (shared season effect) first and the plain model second.
+        draws: Posterior draws of the common slope, the subject first and the comparison second.
         prior: Mean and standard deviation of the prior of the slope.
-        interval: Lower and upper end of the 90% interval from resampling whole seasons.
+        interval: Lower and upper end of an interval from another method, drawn in orange below the curves, or ``None``.
+        limits: Range of the horizontal axis.
+        xlabel: Title of the horizontal axis.
 
     Returns:
         The figure.
@@ -207,37 +227,57 @@ def posterior(draws: dict[str, np.ndarray], prior: tuple[float, float], interval
     if len(draws) != 2:
         raise ValueError("draws must hold the subject and one comparison")
     subject, plain = list(draws)
-    grid = np.linspace(-0.4, 1.2, 400)
-    curves = pd.concat(
-        [pd.DataFrame({"x": grid, "y": gaussian_kde(values)(grid), "curve": name}) for name, values in draws.items()]
-        + [pd.DataFrame({"x": grid, "y": norm.pdf(grid, *prior), "curve": "Prior"})]
-    )
+    span = limits[1] - limits[0]
+    grid = np.linspace(limits[0], limits[1], 400)
+    heights = {name: gaussian_kde(values)(grid) for name, values in draws.items()}
+    heights["Prior"] = norm.pdf(grid, *prior)
+    curves = pd.concat([pd.DataFrame({"x": grid, "y": height, "curve": name}) for name, height in heights.items()])
     peak = float(curves["y"].max())
-    bracket = pd.DataFrame({"lower": [interval[0]], "upper": [interval[1]], "y": [-0.09 * peak]})
+
+    def flank(name: str, share: float, right: bool) -> tuple[float, float]:
+        """The point of a curve on its right or left flank at a share of its own peak."""
+        height = heights[name]
+        top = int(np.argmax(height))
+        side = np.arange(top, grid.size) if right else np.arange(top, -1, -1)
+        reached = side[height[side] <= share * height[top]]
+        index = int(reached[0]) if reached.size else int(side[-1])
+        return float(grid[index]), float(height[index])
+
+    points = {
+        subject: flank(subject, 0.45, True),
+        plain: flank(plain, 0.8, True),
+        "Prior": flank("Prior", 0.7, False),
+    }
     notes = pd.DataFrame(
         {
-            "x": [0.66, -0.38, 0.58, (interval[0] + interval[1]) / 2],
-            "y": [0.42 * peak, 0.3 * peak, 0.9 * peak, -0.2 * peak],
-            "label": [subject, "Prior", plain, "Resampled seasons"],
+            "x": [points[name][0] + (0.02 * span if name != "Prior" else -0.02 * span) for name in points],
+            "y": [points[name][1] + 0.04 * peak for name in points],
+            "label": list(points),
         }
     )
     look = {subject: BLUE, plain: BLUE, "Prior": SLATE}
     dash = {subject: "solid", plain: "dashed", "Prior": "dotted"}
-    return (
-        ggplot(curves, aes("x", "y", color="curve", linetype="curve", size="curve"))
-        + geom_line()
-        + geom_segment(
+    plot = ggplot(curves, aes("x", "y", color="curve", linetype="curve", size="curve")) + geom_line()
+    if interval is not None:
+        bracket = pd.DataFrame({"lower": [interval[0]], "upper": [interval[1]], "y": [-0.09 * peak]})
+        middle = pd.DataFrame(
+            {"x": [(interval[0] + interval[1]) / 2], "y": [-0.2 * peak], "label": ["Resampled seasons"]}
+        )
+        plot += geom_segment(
             aes(x="lower", xend="upper", y="y", yend="y"), data=bracket, color=ORANGE, size=1.6, inherit_aes=False
         )
-        + label(notes.iloc[[0]], BLUE, hjust=0.0, size=5.0)
-        + label(notes.iloc[[1]], SLATE, hjust=0.0, size=5.0)
-        + label(notes.iloc[[2]], BLUE, hjust=0.0, size=5.0)
-        + label(notes.iloc[[3]], ORANGE_TEXT, hjust=0.5, size=5.0)
+        plot += label(middle, ORANGE_TEXT, hjust=0.5, size=5.0)
+    for index, name in enumerate(points):
+        plot += label(
+            notes.iloc[[index]], SLATE if name == "Prior" else BLUE, hjust=1.0 if name == "Prior" else 0.0, size=5.0
+        )
+    return (
+        plot
         + scale_color_manual(values=look)
         + scale_linetype_manual(values=dash)
         + scale_size_manual(values={subject: 1.6, plain: 1.0, "Prior": 0.9})
-        + scale_x_continuous(limits=[-0.4, 1.35], breaks=[0, 0.25, 0.5, 0.75, 1.0])
-        + labs(x="Common slope on the dipole (standard deviations)", y="")
+        + scale_x_continuous(limits=list(limits))
+        + labs(x=xlabel, y="")
         + theme(axis_line_y=element_blank(), axis_text_y=element_blank(), axis_ticks_y=element_blank())
         + site_theme()
         + canvas(440, 300)
@@ -311,13 +351,14 @@ def relation(points: pd.DataFrame, line: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def shrinkage(frame: pd.DataFrame, centre: float):  # noqa: ANN201
+def shrinkage(frame: pd.DataFrame, centre: float, xlabel: str = "Slope (standard deviations)"):  # noqa: ANN201
     """The slope of each region without pooling (hollow) and with partial pooling (filled), each with its 90% interval.
 
     Args:
         frame: Rows with ``region``, ``method`` (``"No pooling"`` or ``"Partial pooling"``), ``mean``, ``lower``,
             ``upper``.
         centre: Posterior mean of the common slope, drawn as a dashed line.
+        xlabel: Title of the horizontal axis.
 
     Returns:
         The figure.
@@ -336,7 +377,7 @@ def shrinkage(frame: pd.DataFrame, centre: float):  # noqa: ANN201
         + geom_point(aes("mean", "row"), data=partial, color=BLUE, size=3.4)
         + label(names, SLATE, hjust=0.5, size=5.0)
         + scale_y_continuous(breaks=list(range(len(order))), labels=order, limits=[-0.6, len(order) - 0.1])
-        + labs(x="Slope (standard deviations)", y="")
+        + labs(x=xlabel, y="")
         + site_theme()
         + canvas(440, 300)
     )

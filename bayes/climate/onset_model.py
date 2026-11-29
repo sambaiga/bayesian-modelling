@@ -17,6 +17,8 @@ from typing import Any
 import numpy as np
 import pandas as pd
 import pymc as pm
+from scipy.optimize import minimize
+from scipy.stats import weibull_min
 
 from bayes.climate.indices import standardise
 from bayes.inference import dataset
@@ -207,3 +209,106 @@ def days_per_deviation(idata) -> np.ndarray:
     shape = posterior["shape"].to_numpy()[:, None]
     median = SCALE * np.exp(intercept) * np.log(2.0) ** (1.0 / shape)
     return median * (np.exp(slope) - 1.0)
+
+
+def season_bootstrap_slope(data: dict, draws: int = 1000, seed: int = 0) -> tuple[float, float, float]:
+    """The common slope by maximum likelihood, with a 90% interval from resampling whole seasons.
+
+    The regions of a season share the ocean, so the records of one season are resampled together. The model is the
+    Weibull regression of :func:`onset_model` with an intercept for each region, one slope for all regions and one
+    shape, fitted by maximum likelihood with the censored seasons entering through the survival function.
+
+    Args:
+        data: The output of :func:`prepare`.
+        draws: Number of resamples.
+        seed: Seed of the resampling.
+
+    Returns:
+        The slope in the full sample and the 5% and 95% quantiles over the resamples, on the log scale.
+    """
+    region = np.asarray(data["region"])
+    season = np.asarray(data["season"])
+    x = np.asarray(data["x"], dtype=float)
+    time = np.asarray(data["time"], dtype=float) / SCALE
+    event = np.asarray(data["event"], dtype=bool)
+    count = len(data["regions"])
+
+    def fit(rows: np.ndarray) -> float:
+        """Maximum likelihood slope of the records in ``rows``."""
+
+        def negative(params: np.ndarray) -> float:
+            shape, level, slope = np.exp(params[0]), params[1 : 1 + count], params[1 + count]
+            scale = np.exp(level[region[rows]] + slope * x[rows])
+            seen = event[rows]
+            density = weibull_min.logpdf(time[rows], shape, scale=scale)
+            survival = weibull_min.logsf(time[rows], shape, scale=scale)
+            return float(-np.where(seen, density, survival).sum())
+
+        start = np.r_[np.log(2.5), np.full(count, np.log(0.8)), -0.1]
+        return float(minimize(negative, start, method="BFGS").x[1 + count])
+
+    everything = np.arange(region.size)
+    estimate = fit(everything)
+    members = {code: np.flatnonzero(season == code) for code in np.unique(season)}
+    generator = np.random.default_rng(seed)
+    codes = np.array(list(members))
+    slopes = np.array(
+        [fit(np.concatenate([members[code] for code in generator.choice(codes, codes.size)])) for _ in range(draws)]
+    )
+    low, high = np.percentile(slopes, [5, 95])
+    return estimate, float(low), float(high)
+
+
+def drop_censored(data: dict) -> dict:
+    """The records without the seasons in which no onset came, for showing what dropping them does to a fit.
+
+    Args:
+        data: The output of :func:`prepare`.
+
+    Returns:
+        A copy that keeps only the records with an onset; ``regions`` and ``seasons`` are kept whole.
+    """
+    keep = np.asarray(data["event"], dtype=bool)
+    rows = ("region", "season", "x", "time", "event")
+    return {**data, **{name: np.asarray(data[name])[keep] for name in rows}}
+
+
+def treat_as_onsets(data: dict) -> dict:
+    """The records with every censored season read as an onset on the last day of the window.
+
+    This is the other common shortcut, and it is wrong in the opposite direction from dropping the seasons: it says
+    that the onset came when the window closed, whereas it is only known to come later.
+
+    Args:
+        data: The output of :func:`prepare`.
+
+    Returns:
+        A copy in which every record has an onset.
+    """
+    return {**data, "event": np.ones(len(data["event"]), dtype=bool)}
+
+
+def median_curve(idata, regions: list[str], x: np.ndarray) -> pd.DataFrame:
+    """The posterior mean of the median onset day of each region over a grid of the standardised index.
+
+    Args:
+        idata: A fit of :func:`onset_model`.
+        regions: The regions in the order of the model.
+        x: Values of the standardised index.
+
+    Returns:
+        Rows with ``region``, ``x`` and ``median`` in days from 1 November.
+    """
+    posterior = dataset(idata).stack(sample=("chain", "draw"))
+    intercept = posterior["intercept"].transpose("sample", "region").to_numpy()[:, :, None]
+    slope = posterior["slope"].transpose("sample", "region").to_numpy()[:, :, None]
+    shape = posterior["shape"].to_numpy()[:, None, None]
+    medians = SCALE * np.exp(intercept + slope * np.asarray(x, dtype=float)[None, None, :]) * np.log(2.0) ** (1 / shape)
+    mean = medians.mean(axis=0)
+    return pd.DataFrame(
+        {
+            "region": np.repeat(regions, len(x)),
+            "x": np.tile(np.asarray(x, dtype=float), len(regions)),
+            "median": mean.ravel(),
+        }
+    )

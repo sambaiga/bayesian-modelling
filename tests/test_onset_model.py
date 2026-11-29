@@ -157,3 +157,66 @@ def test_a_censored_fit_recovers_the_slope_that_generated_the_data_and_keeps_the
     low, high = np.percentile(slope, [2.5, 97.5])
     assert low < truth * scale_back < high
     assert frame["event"].mean() < 1.0  # some seasons were censored
+
+
+def simulated(truth: float, seasons: int = 60, seed: int = 4) -> dict:
+    generator = np.random.default_rng(seed)
+    rows = []
+    for region in "ABC":
+        for season in range(seasons):
+            x = float(np.sin(season * 1.3))
+            time = om.SCALE * 0.9 * np.exp(truth * x) * generator.weibull(2.5)
+            rows.append(
+                {"region": region, "season": season, "dmi": x, "time": min(time, 92.0), "event": bool(time < 92.0)}
+            )
+    return om.prepare(pd.DataFrame(rows))
+
+
+def test_the_season_bootstrap_recovers_the_planted_slope_and_is_reproducible():
+    data = simulated(-0.4)
+    spread = float(np.std(np.sin(np.arange(60) * 1.3), ddof=1))
+    estimate, low, high = om.season_bootstrap_slope(data, draws=200, seed=1)
+    assert estimate == pytest.approx(-0.4 * spread, abs=0.06) and low < estimate < high
+    assert low < -0.4 * spread < high
+    assert om.season_bootstrap_slope(data, draws=20, seed=3) == om.season_bootstrap_slope(data, draws=20, seed=3)
+
+
+def test_the_season_bootstrap_interval_is_wider_when_seasons_share_an_effect_than_when_regions_are_independent():
+    generator = np.random.default_rng(8)
+
+    def data_with(shared: float) -> dict:
+        rows = []
+        effect = generator.normal(0.0, shared, 40)
+        for region in "ABCD":
+            for season in range(40):
+                x = float(generator.normal())
+                scale = 0.9 * np.exp(-0.2 * x + effect[season])
+                time = om.SCALE * scale * generator.weibull(3.0)
+                rows.append(
+                    {"region": region, "season": season, "dmi": x, "time": min(time, 92.0), "event": time < 92.0}
+                )
+        frame = pd.DataFrame(rows)
+        frame["dmi"] = frame["season"].map(frame.groupby("season")["dmi"].first())  # one index for each season
+        return om.prepare(frame)
+
+    _, low0, high0 = om.season_bootstrap_slope(data_with(0.0), draws=150, seed=1)
+    _, low1, high1 = om.season_bootstrap_slope(data_with(0.5), draws=150, seed=1)
+    assert (high1 - low1) > 1.3 * (high0 - low0)  # a season effect that the regions share widens the interval
+
+
+def test_dropping_censored_records_keeps_only_the_onsets_and_reading_them_as_onsets_keeps_every_record():
+    data = om.prepare(records())
+    kept = om.drop_censored(data)
+    assert len(kept["x"]) == int(data["event"].sum()) and kept["event"].all()
+    assert len(kept["region"]) == len(kept["time"]) == len(kept["season"]) == len(kept["x"])
+    assert kept["regions"] == data["regions"] and kept["seasons"] == data["seasons"]
+    both = om.treat_as_onsets(data)
+    assert len(both["x"]) == len(data["x"]) and both["event"].all() and not data["event"].all()
+    assert list(both["time"]) == list(data["time"])  # the times are unchanged, only the flag is
+
+
+def test_the_median_curve_matches_the_weibull_median_of_each_region_at_each_index():
+    curve = om.median_curve(fit_like(slope=-0.3), ["A", "B"], np.array([-1.0, 0.0, 1.0]))
+    expected = om.SCALE * 0.8 * np.log(2.0) ** (1 / 2.5) * np.exp(-0.3 * np.array([-1.0, 0.0, 1.0]))
+    assert list(curve["region"]) == ["A"] * 3 + ["B"] * 3
+    assert curve["median"].to_numpy()[:3] == pytest.approx(expected)
