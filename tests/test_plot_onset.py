@@ -88,20 +88,21 @@ def test_densities_write_the_share_of_each_case_after_the_window_and_refuse_othe
         onset.densities({"Only": early})
 
 
-def test_censoring_check_draws_the_predicted_range_the_median_and_the_observed_count_for_each_region():
+def test_censoring_check_has_a_panel_for_each_region_with_bars_and_an_orange_marker_at_the_observed_count():
     frame = pd.DataFrame(
         {
-            "region": ["A", "B", "C"],
-            "observed": [0, 3, 15],
-            "lower": [0.0, 1.0, 9.0],
-            "median": [1.0, 4.0, 13.0],
-            "upper": [3.0, 8.0, 18.0],
+            "region": ["A"] * 4 + ["B"] * 3,
+            "count": [0, 1, 2, 3, 0, 1, 2],
+            "probability": [0.1, 0.4, 0.4, 0.1, 0.7, 0.2, 0.1],
+            "observed": [2] * 4 + [0] * 3,
         }
     )
     figure = onset.censoring_check(frame)
     spec = figure.as_dict()
-    limits = next(scale["limits"] for scale in spec["scales"] if scale.get("aesthetic") == "y")
-    assert limits == ["A", "B", "C", ""]  # ordered by the observed count, with a blank row for the labels
-    assert labels_of(spec) == {"Model", "Observed"}
-    assert len([layer for layer in spec["layers"] if layer["geom"] == "segment"]) == 1
+    assert spec["facet"]["facets"] == "region" and spec["facet"]["scales"] == "free"
+    bars = [layer for layer in spec["layers"] if layer["geom"] == "bar"]
+    orange = [layer for layer in spec["layers"] if layer.get("color", "").lower() == "#e26029"]
+    assert len(bars) == 1 and len(orange) == 1
+    assert list(orange[0]["data"]["count"]) == [2, 0]
+    assert all(value < 0 for value in orange[0]["data"]["probability"])  # just below the axis, inside the panel
     assert "<svg" in inline_svg(figure)

@@ -11,6 +11,7 @@ from lets_plot import (
     aes,
     element_blank,
     facet_wrap,
+    geom_bar,
     geom_blank,
     geom_hline,
     geom_line,
@@ -246,33 +247,37 @@ def densities(draws: dict[str, np.ndarray], reach: float = 150.0):  # noqa: ANN2
 
 
 def censoring_check(frame: pd.DataFrame):  # noqa: ANN201
-    """The number of seasons without an onset in each region: the range that the model predicts and the count observed.
+    """The simulated number of seasons without an onset in each region, with the number observed.
+
+    One panel for each region on its own scales, because Dodoma has a wide range and Rukwa a narrow one. The bars are
+    the probability that the fitted model gives to each count, and the orange hollow point just under the axis is the
+    count in the record: the check passes where the point lies under the bulk of the bars.
 
     Args:
-        frame: Rows with ``region``, ``observed``, ``lower``, ``median`` and ``upper``, as from
-            :func:`bayes.climate.onset_model.censored_counts`.
+        frame: Rows with ``region``, ``count``, ``probability`` and ``observed``, as from
+            :func:`bayes.climate.onset_model.censored_distribution`.
 
     Returns:
         The figure.
     """
-    order = list(frame.sort_values("observed")["region"])
-    top = frame.sort_values("observed").iloc[-1]
-    notes = pd.DataFrame(
-        {
-            "x": [float(top["median"]), float(top["observed"])],
-            "y": ["", ""],
-            "label": ["Model", "Observed"],
-        }
-    )
+    peak = frame.groupby("region")["probability"].transform("max")
+    marks = frame.assign(drop=-0.07 * peak).drop_duplicates("region")
+    marks = marks.assign(count=marks["observed"], probability=marks["drop"])  # just below zero, so the axis makes room
     return (
-        ggplot(frame)
-        + geom_segment(aes(x="lower", xend="upper", y="region", yend="region"), color=BLUE, size=2.2)
-        + geom_point(aes("median", "region"), color=BLUE, size=3.6)
-        + geom_point(aes("observed", "region"), color=SLATE, shape=21, fill="white", size=4.0, stroke=1.4)
-        + label(notes.iloc[[0]], BLUE, hjust=1.0, size=5.0)
-        + label(notes.iloc[[1]], SLATE, hjust=0.0, size=5.0)
-        + scale_y_discrete(limits=order + [""])
-        + labs(x="Seasons without an onset, of 44", y="")
+        ggplot(frame, aes("count", "probability"))
+        + geom_bar(stat="identity", width=0.8, fill=tint(BLUE, 0.45), color="rgba(0,0,0,0)")
+        + geom_point(
+            aes("count", "probability"),
+            data=marks,
+            color=ORANGE,
+            shape=21,
+            fill="white",
+            size=4.2,
+            stroke=1.5,
+            inherit_aes=False,
+        )
+        + facet_wrap("region", ncol=columns(3, 2), scales="free")
+        + labs(x="Seasons without an onset, of 44", y="Probability")
         + site_theme()
-        + canvas(440, 300)
+        + canvas(660, 380, 6, 3, 2)
     )

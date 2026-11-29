@@ -329,3 +329,25 @@ def test_the_censored_counts_of_many_seasons_vary_as_much_as_independent_seasons
     shared_one = np.sum(om.predictive(idata, data["region"], data["x"], np.random.default_rng(1), 3000) > 92, axis=1)
     spread_many = float(counts.loc[0, "upper"] - counts.loc[0, "lower"])
     assert spread_many < 0.8 * float(np.percentile(shared_one, 95) - np.percentile(shared_one, 5))
+
+
+def test_the_censored_distribution_sums_to_one_for_each_region_and_has_the_mean_of_the_closed_form():
+    level, shape = np.log(1.8), 2.5
+    data = om.prepare(records(seasons=100, censored=0.2))
+    frame = om.censored_distribution(
+        fit_like(slope=0.0, shape=shape, level=level), data, np.random.default_rng(0), 4000
+    )
+    beyond = float(np.exp(-((onset_days() / (om.SCALE * 1.8)) ** shape)))
+    for _, rows in frame.groupby("region"):
+        assert rows["probability"].sum() == pytest.approx(1.0)
+        assert (rows["count"] == np.arange(len(rows))).all()  # every count from zero, none skipped
+        assert float((rows["count"] * rows["probability"]).sum()) == pytest.approx(100 * beyond, rel=0.05)
+    assert frame.groupby("region")["observed"].first().tolist() == om._observed_counts(data).tolist()
+
+
+def test_the_distribution_reaches_an_observed_count_that_the_simulation_never_produced():
+    data = om.prepare(records(seasons=50, censored=0.9))  # about 45 seasons without an onset in each region
+    frame = om.censored_distribution(fit_like(slope=0.0, level=np.log(0.8)), data, np.random.default_rng(0), 500)
+    rows = frame[frame["region"] == "A"]
+    assert int(rows["count"].max()) >= int(rows["observed"].iloc[0])
+    assert rows["probability"].sum() == pytest.approx(1.0)

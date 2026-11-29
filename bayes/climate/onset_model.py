@@ -405,12 +405,26 @@ def implied_correlation(idata) -> np.ndarray:
     return shared / (shared + own)
 
 
+def _simulated_counts(idata, data: dict, generator: np.random.Generator, draws: int) -> np.ndarray:
+    """The number of seasons without an onset in each region in simulated data sets, shape ``(draws, regions)``."""
+    simulated = predictive(idata, data["region"], data["x"], generator, draws, data["season"]) > WINDOW_DAYS
+    region = np.asarray(data["region"])
+    return np.stack([simulated[:, region == code].sum(axis=1) for code in range(len(data["regions"]))], axis=1)
+
+
+def _observed_counts(data: dict) -> np.ndarray:
+    """The number of seasons without an onset in each region of the record."""
+    region = np.asarray(data["region"])
+    missed = ~np.asarray(data["event"], dtype=bool)
+    return np.array([int(missed[region == code].sum()) for code in range(len(data["regions"]))])
+
+
 def censored_counts(idata, data: dict, generator: np.random.Generator, draws: int = 1000) -> pd.DataFrame:
     """The number of seasons without an onset in each region, observed and predicted, as a posterior predictive check.
 
-    Each record is simulated from the fitted model at its own index, and a simulated time beyond the window counts as a
-    season without an onset. A model that cannot reproduce how often the rains fail to start would put the probability
-    of a late onset in the wrong place, which the planting decision uses.
+    Each record is simulated from the fitted model at its own index, with a season effect for each season, and a
+    simulated time beyond the window counts as a season without an onset. A model that cannot reproduce how often the
+    rains fail to start would put the probability of a late onset in the wrong place, which the planting decision uses.
 
     Args:
         idata: A fit of :func:`onset_model` with one shape.
@@ -422,19 +436,40 @@ def censored_counts(idata, data: dict, generator: np.random.Generator, draws: in
         Rows with ``region``, ``observed``, and the ``lower``, ``median`` and ``upper`` of the simulated count: the 5%
         quantile, the median and the 95% quantile over the simulated data sets.
     """
-    simulated = predictive(idata, data["region"], data["x"], generator, draws, data["season"]) > WINDOW_DAYS
-    region = np.asarray(data["region"])
-    rows = []
+    counts = _simulated_counts(idata, data, generator, draws)
+    low, middle, high = np.percentile(counts, [5, 50, 95], axis=0)
+    return pd.DataFrame(
+        {
+            "region": data["regions"],
+            "observed": _observed_counts(data),
+            "lower": low.astype(float),
+            "median": middle.astype(float),
+            "upper": high.astype(float),
+        }
+    )
+
+
+def censored_distribution(idata, data: dict, generator: np.random.Generator, draws: int = 1000) -> pd.DataFrame:
+    """The distribution of the simulated number of seasons without an onset in each region, with the observed number.
+
+    Args:
+        idata: A fit of :func:`onset_model` with one shape.
+        data: The output of :func:`prepare`, whose records the fit was made to.
+        generator: Source of the random draws.
+        draws: Number of simulated data sets.
+
+    Returns:
+        Rows with ``region``, ``count`` (every integer from 0 to the largest simulated or observed count of the
+        region), ``probability`` (the share of the simulated data sets with that count) and ``observed``.
+    """
+    counts = _simulated_counts(idata, data, generator, draws)
+    observed = _observed_counts(data)
+    rows: list[dict[str, Any]] = []
     for code, name in enumerate(data["regions"]):
-        counts = simulated[:, region == code].sum(axis=1)
-        low, middle, high = np.percentile(counts, [5, 50, 95])
-        rows.append(
-            {
-                "region": name,
-                "observed": int((~np.asarray(data["event"], dtype=bool)[region == code]).sum()),
-                "lower": float(low),
-                "median": float(middle),
-                "upper": float(high),
-            }
+        top = int(max(counts[:, code].max(), observed[code]))
+        shares = np.bincount(counts[:, code], minlength=top + 1)[: top + 1] / draws
+        rows.extend(
+            {"region": name, "count": value, "probability": float(share), "observed": int(observed[code])}
+            for value, share in enumerate(shares)
         )
     return pd.DataFrame(rows)
