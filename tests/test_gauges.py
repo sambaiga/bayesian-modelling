@@ -72,3 +72,24 @@ def test_the_loaders_parse_what_the_server_returns_and_stop_on_an_error(monkeypa
         load.gauge("TZ000063862")
     with pytest.raises(RuntimeError):
         load.fetch_index("https://example.org/index")
+
+
+def test_a_cached_gauge_is_downloaded_once_and_read_back(tmp_path, monkeypatch):
+    from bayes.climate import load
+
+    calls = []
+    monkeypatch.setattr(
+        load,
+        "gauge",
+        lambda station, timeout=60: (
+            calls.append(station)
+            or pd.Series([1.5, 0.0], index=pd.to_datetime(["2001-02-01", "2001-02-02"]), name="gauge")
+        ),
+    )
+    first = load.cached_gauge("TZ1", tmp_path)
+    again = load.cached_gauge("TZ1", tmp_path)
+    assert (
+        calls == ["TZ1"]
+        and again.tolist() == first.tolist() == [1.5, 0.0]
+        and isinstance(again.index, pd.DatetimeIndex)
+    )

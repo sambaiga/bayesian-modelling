@@ -198,3 +198,47 @@ def test_a_method_added_to_a_stored_run_leaves_the_others_unchanged(tmp_path):
         first[0][first[0]["method"] == "Partial"]["crps"].to_numpy(), abs=1e-12
     )
     assert set(load.cached_run(tmp_path, frame, {"Climatology": None}, 3, config)[0]["method"]) == {"Climatology"}
+
+
+def test_the_prior_correlation_is_inside_minus_one_and_one_and_follows_the_prior_of_the_slope():
+    data = model.prepare(synthetic(seasons=9))
+    physical = model.prior_correlation(data, "partial", model.PRIORS["Physical"], draws=1500, seed=1)
+    weak = model.prior_correlation(data, "partial", model.PRIORS["Weak"], draws=1500, seed=1)
+    assert physical.shape == (1500, 3) and np.abs(physical).max() <= 1.0
+    assert physical.mean() > 0.2 > abs(weak.mean())  # a positive prior gives positive correlations, a weak one none
+
+
+def test_slope_summary_and_relation_frames_describe_the_fit_of_each_region():
+    frame = synthetic(seasons=30, slope=0.8)
+    data = model.prepare(frame)
+    idata, _ = model.sample(model.slope_model(data, "partial"), 1, 200, 200, 2)
+    summary = model.slope_summary(idata, data["regions"], "Partial pooling")
+    assert (
+        list(summary["region"]) == ["A", "B", "C"]
+        and (summary["lower"] < summary["mean"]).all()
+        and (summary["mean"] < summary["upper"]).all()
+    )
+    points, line = model.relation_frames(data, idata)
+    assert len(points) == 90 and len(line) == 6 and set(line["region"]) == {"A", "B", "C"}
+    first = line[line["region"] == "A"]
+    assert (first["y"].iloc[1] - first["y"].iloc[0]) / 5.0 == pytest.approx(
+        summary["mean"].iloc[0]
+    )  # the slope of the line
+
+
+def test_residual_correlation_is_high_for_a_shared_season_effect_and_near_zero_without_one():
+    assert model.residual_correlation(model.prepare(shared_synthetic(seasons=60))) > 0.6
+    assert abs(model.residual_correlation(model.prepare(synthetic(seasons=200)))) < 0.15
+
+
+def test_season_bootstrap_slope_equals_the_pooled_least_squares_slope_and_is_wider_with_a_shared_effect():
+    data = model.prepare(shared_synthetic(seasons=40))
+    slope, low, high = model.season_bootstrap_slope(data, draws=3000, seed=1)
+    x, y = data["x"], data["y"]
+    assert slope == pytest.approx(
+        np.polyfit(x, y, 1)[0], abs=1e-9
+    )  # the totals are standardised by region, so the pool is the fit
+    assert low < slope < high
+    independent = model.prepare(synthetic(seasons=40, slope=0.8))
+    _, low2, high2 = model.season_bootstrap_slope(independent, draws=3000, seed=1)
+    assert (high - low) > 0.9 * (high2 - low2)  # not narrower than the interval of independent regions of the same size

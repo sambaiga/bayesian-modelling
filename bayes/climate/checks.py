@@ -167,3 +167,129 @@ def switch(model: pd.Series, reference: pd.Series, strong: pd.Series) -> pd.Seri
         The score of the switching forecaster in each season.
     """
     return model.where(strong.reindex(model.index), reference)
+
+
+def skill_table(scores: pd.DataFrame, metric: str, reference: str, seed: int = 0) -> pd.DataFrame:
+    """The skill of every method against a reference, with a bootstrap interval over seasons, best first.
+
+    Args:
+        scores: The output of ``leave_one_season_out``; for ``"brier"`` the squared error is formed here.
+        metric: ``"crps"`` or ``"brier"``.
+        reference: The method that the others are compared with.
+        seed: Seed of the resampling.
+
+    Returns:
+        Rows with ``method``, ``score``, ``skill``, ``lower`` and ``upper`` for the methods other than the reference.
+
+    Raises:
+        ValueError: If the metric is not ``"crps"`` or ``"brier"``.
+    """
+    if metric == "crps":
+        per_season = by_season(scores, "crps")
+    elif metric == "brier":
+        per_season = by_season(scores.assign(error=(scores["probability"] - scores["event"]) ** 2), "error")
+    else:
+        raise ValueError("the metric must be 'crps' or 'brier'")
+    rows = []
+    for method in per_season.columns:
+        if method != reference:
+            skill, lower, upper = bootstrap_skill(per_season[method].to_numpy(), per_season[reference].to_numpy(), seed)
+            rows.append(
+                {
+                    "method": method,
+                    "score": float(per_season[method].mean()),
+                    "skill": skill,
+                    "lower": lower,
+                    "upper": upper,
+                }
+            )
+    return pd.DataFrame(rows).sort_values("skill", ascending=False, ignore_index=True)
+
+
+def gain_by_season(scores: pd.DataFrame, method: str, reference: str, index: pd.Series) -> pd.DataFrame:
+    """The gain in CRPS of a method over a reference in each season, with the dipole index of the season.
+
+    Args:
+        scores: The output of ``leave_one_season_out``.
+        method: The forecaster.
+        reference: The reference.
+        index: The pre-season dipole index, indexed by season.
+
+    Returns:
+        Rows with ``season``, ``dmi``, ``gain`` (reference minus method, so positive favours the method) and ``strong``.
+    """
+    table = by_season(scores, "crps")
+    frame = pd.DataFrame({"gain": table[reference] - table[method], "dmi": index.reindex(table.index)})
+    frame["strong"] = strong_dipole(index).reindex(table.index)
+    return frame.rename_axis("season").reset_index()
+
+
+def switched_forecasts(scores: pd.DataFrame, method: str, reference: str, strong: pd.Series) -> pd.DataFrame:
+    """The forecasts of the switching rule: those of the method in strong seasons and of the reference in the others.
+
+    Args:
+        scores: The output of ``leave_one_season_out``.
+        method: The forecaster used in strong seasons.
+        reference: The forecaster used in the other seasons.
+        strong: Whether each season has a strong dipole, indexed by season.
+
+    Returns:
+        The rows of both methods that the rule uses, with ``method`` set to ``"Switched"``.
+    """
+    chosen = scores[scores["season"].map(strong).astype(bool) & (scores["method"] == method)]
+    others = scores[~scores["season"].map(strong).astype(bool) & (scores["method"] == reference)]
+    return pd.concat([chosen, others], ignore_index=True).assign(method="Switched")
+
+
+def value_frame(scores: pd.DataFrame, ratios: np.ndarray) -> pd.DataFrame:
+    """Relative economic value of the probabilities of each method for a range of cost-loss ratios.
+
+    Args:
+        scores: Rows with ``method``, ``probability`` and ``event``.
+        ratios: Cost-loss ratios between 0 and 1.
+
+    Returns:
+        Rows with ``method``, ``ratio`` and ``value``.
+    """
+    from bayes import decision
+
+    parts = [
+        decision.value_curve(rows["probability"].to_numpy(), rows["event"].to_numpy().astype(bool), ratios).assign(
+            method=name
+        )
+        for name, rows in scores.groupby("method", sort=False)
+    ]
+    return pd.concat(parts, ignore_index=True)[["method", "ratio", "value"]]
+
+
+def bootstrap_value(
+    forecasts: pd.DataFrame, ratios: np.ndarray, seed: int = 0, draws: int = 500, level: float = 0.9
+) -> pd.DataFrame:
+    """Median and interval of the relative economic value, from resampling whole seasons.
+
+    Args:
+        forecasts: Rows of one method with ``season``, ``probability`` and ``event``.
+        ratios: Cost-loss ratios between 0 and 1.
+        seed: Seed of the resampling.
+        draws: Number of bootstrap samples.
+        level: Coverage of the interval.
+
+    Returns:
+        Rows with ``ratio``, ``median``, ``lower`` and ``upper``.
+    """
+    from bayes import decision
+
+    seasons_list = np.sort(forecasts["season"].unique())
+    groups = dict(forecasts.groupby("season"))
+    picks = np.random.default_rng(seed).integers(0, len(seasons_list), size=(draws, len(seasons_list)))
+    values = []
+    for pick in picks:
+        resampled = pd.concat([groups[seasons_list[k]] for k in pick])
+        curve = decision.value_curve(
+            resampled["probability"].to_numpy(), resampled["event"].to_numpy().astype(bool), ratios
+        )
+        values.append(curve["value"].to_numpy())
+    values = np.array(values)
+    margin = 100 * (1.0 - level) / 2.0
+    lower, median, upper = np.nanpercentile(values, [margin, 50, 100 - margin], axis=0)
+    return pd.DataFrame({"ratio": ratios, "median": median, "lower": lower, "upper": upper})

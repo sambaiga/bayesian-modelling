@@ -79,3 +79,72 @@ def test_by_season_averages_over_regions_and_keeps_a_column_for_each_method():
     )
     out = checks.by_season(scores, "crps")
     assert out.loc[1, "A"] == 2.0 and out.loc[2, "B"] == 1.0 and list(out.columns) == ["A", "B"]
+
+
+def two_methods() -> pd.DataFrame:
+    rows = []
+    for season in range(1, 7):
+        for region in ("A", "B"):
+            for method, crps, probability in (
+                ("Ref", 1.0, 1 / 3),
+                ("Model", 1.0 - 0.1 * (season > 3), 0.2 if season > 3 else 1 / 3),
+            ):
+                rows.append(
+                    {
+                        "season": season,
+                        "region": region,
+                        "method": method,
+                        "crps": crps,
+                        "probability": probability,
+                        "event": float(season % 3 == 0),
+                    }
+                )
+    return pd.DataFrame(rows)
+
+
+def test_skill_table_orders_the_methods_by_skill_and_refuses_an_unknown_metric():
+    table = checks.skill_table(two_methods(), "crps", "Ref")
+    assert table["method"].tolist() == ["Model"] and table.loc[0, "skill"] == pytest.approx(1 - 0.95)
+    assert table.loc[0, "lower"] <= table.loc[0, "skill"] <= table.loc[0, "upper"]
+    assert checks.skill_table(two_methods(), "brier", "Ref").shape == (1, 5)
+    with pytest.raises(ValueError):
+        checks.skill_table(two_methods(), "other", "Ref")
+
+
+def test_gain_by_season_is_reference_minus_method_and_carries_the_index_and_the_strong_flag():
+    index = pd.Series([0.1, 0.2, 0.1, 1.0, -1.1, 0.0], index=range(1, 7))
+    table = checks.gain_by_season(two_methods(), "Model", "Ref", index)
+    assert table["gain"].tolist() == pytest.approx([0, 0, 0, 0.1, 0.1, 0.1]) and table["dmi"].tolist() == index.tolist()
+    assert table.set_index("season")["strong"].to_dict() == {1: False, 2: False, 3: False, 4: True, 5: True, 6: False}
+
+
+def test_switched_forecasts_take_the_model_only_in_strong_seasons():
+    strong = pd.Series([False, False, False, True, True, False], index=range(1, 7))
+    switched = checks.switched_forecasts(two_methods(), "Model", "Ref", strong)
+    assert set(switched["method"]) == {"Switched"} and len(switched) == 12
+    assert switched[switched["season"].isin([4, 5])]["probability"].eq(0.2).all()
+    assert switched[~switched["season"].isin([4, 5])]["probability"].eq(1 / 3).all()
+
+
+def test_value_frame_has_a_curve_for_each_method_and_a_climatological_forecast_has_no_value_above_the_rate():
+    out = checks.value_frame(two_methods(), np.array([0.2, 0.5, 0.8]))
+    assert set(out["method"]) == {"Ref", "Model"} and list(out.columns) == ["method", "ratio", "value"]
+    reference = out[out["method"] == "Ref"].set_index("ratio")["value"]
+    assert reference[0.5] <= 1e-9 and reference[0.8] <= 1e-9  # constant probabilities cannot beat acting on the rate
+
+
+def test_bootstrap_value_brackets_the_value_of_the_whole_sample_and_is_wider_with_fewer_seasons():
+    from bayes import decision
+
+    generator = np.random.default_rng(0)
+    rows = pd.DataFrame({"season": np.repeat(np.arange(30), 3), "probability": generator.uniform(0.05, 0.95, 90)})
+    rows["event"] = (generator.uniform(size=90) < rows["probability"]).astype(float)
+    ratios = np.array([0.3, 0.5])
+    out = checks.bootstrap_value(rows, ratios, seed=1, draws=300)
+    whole = decision.value_curve(rows["probability"].to_numpy(), rows["event"].to_numpy().astype(bool), ratios)[
+        "value"
+    ].to_numpy()
+    assert (out["lower"] <= out["median"]).all() and (out["median"] <= out["upper"]).all()
+    assert (out["lower"].to_numpy() < whole + 0.05).all() and (out["upper"].to_numpy() > whole - 0.05).all()
+    few = checks.bootstrap_value(rows[rows["season"] < 8], ratios, seed=1, draws=300)
+    assert ((few["upper"] - few["lower"]).to_numpy() > (out["upper"] - out["lower"]).to_numpy()).all()

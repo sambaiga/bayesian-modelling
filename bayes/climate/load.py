@@ -58,6 +58,26 @@ def gauge(station: str, timeout: int = 60) -> pd.Series:
     return gauges.parse_daily(response.text)
 
 
+def cached_gauge(station: str, folder: Path, timeout: int = 60) -> pd.Series:
+    """The daily rainfall of a station, read from a file in the folder when it was downloaded before.
+
+    Args:
+        station: The station identifier.
+        folder: Folder that holds one CSV file for each station.
+        timeout: Seconds to wait for a download.
+
+    Returns:
+        Rainfall in millimetres indexed by date.
+    """
+    path = folder / f"{station}.csv"
+    if path.exists():
+        return pd.read_csv(path, index_col=0, parse_dates=True)["gauge"]
+    rain = gauge(station, timeout)
+    folder.mkdir(parents=True, exist_ok=True)
+    rain.to_frame("gauge").to_csv(path)
+    return rain
+
+
 def dipole(cache: Path | None = None) -> pd.DataFrame:
     """The pre-season dipole and ENSO indices of each season start year, downloaded or read from a cache.
 
