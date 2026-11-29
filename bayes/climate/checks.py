@@ -280,7 +280,7 @@ def bootstrap_value(
     from bayes import decision
 
     seasons_list = np.sort(forecasts["season"].unique())
-    groups = dict(forecasts.groupby("season"))
+    groups = dict(iter(forecasts.groupby("season")))  # a groupby has a keys attribute, so dict() alone fails
     picks = np.random.default_rng(seed).integers(0, len(seasons_list), size=(draws, len(seasons_list)))
     values = []
     for pick in picks:
