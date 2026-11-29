@@ -88,17 +88,21 @@ def skill(score: float, reference: float) -> float:
 
 def leave_one_season_out(
     frame: pd.DataFrame,
-    methods: dict[str, tuple[str, tuple[float, float]] | None],
+    methods: dict[str, tuple | None],
     seed: int = 0,
     config: dict | None = None,
+    only: tuple[str, ...] | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
     """Forecast every season from the others with each method and score the forecasts.
 
     Args:
         frame: Rows with ``region``, ``season``, ``total`` and ``dmi``, for the complete seasons.
-        methods: Name of each method mapped to ``(pooling, prior)``, or to ``None`` for climatology.
+        methods: Name of each method mapped to ``(pooling, prior)`` or ``(pooling, prior, shared_season)``, or to
+            ``None`` for climatology.
         seed: Seed of the samplers and of the predictive draws.
         config: ``draws``, ``tune`` and ``chains`` of the sampler.
+        only: Names of the methods to run; the others are skipped but keep their place in the order, so that a method
+            gives the same forecasts whether it is run alone or with the rest.
 
     Returns:
         One row for each season, region and method with ``crps``, ``probability`` (of the lower tercile), ``event``,
@@ -115,6 +119,8 @@ def leave_one_season_out(
         region, truth, cutoff = data["test_region"], data["test_y"], data["cutoff"]
         counts = train.groupby("region").size().reindex(data["regions"]).to_numpy()
         for position, (name, setting) in enumerate(methods.items()):
+            if only is not None and name not in only:
+                continue
             generator = np.random.default_rng([seed, int(season), position])  # one stream for each fold and method
             if setting is None:
                 draws = climatology(counts[region], generator)

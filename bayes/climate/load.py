@@ -84,27 +84,44 @@ def dipole(cache: Path | None = None) -> pd.DataFrame:
 def cached_run(
     folder: Path,
     frame: pd.DataFrame,
-    methods: dict[str, tuple[str, tuple[float, float]] | None],
+    methods: dict[str, tuple | None],
     seed: int = 0,
     config: dict | None = None,
 ) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """The output of :func:`leave_one_season_out`, read from a folder when it was run before and stored when not.
+    """The output of :func:`leave_one_season_out`, with every method read from a folder when it was run before.
+
+    A method that is in ``methods`` and not yet in the stored scores is run and added, keeping its place in the order,
+    so that a new method does not change the forecasts of the others.
 
     Args:
         folder: Folder that holds ``scores.csv`` and ``fits.csv``.
         frame: Rows with ``region``, ``season``, ``total`` and ``dmi``.
-        methods: Name of each method mapped to ``(pooling, prior)``, or to ``None`` for climatology.
+        methods: Name of each method mapped to ``(pooling, prior)`` or ``(pooling, prior, shared_season)``, or to
+            ``None`` for climatology.
         seed: Seed of the samplers and of the predictive draws.
         config: ``draws``, ``tune`` and ``chains`` of the sampler.
 
     Returns:
-        The scores and the fits, as in :func:`leave_one_season_out`.
+        The scores and the fits, as in :func:`leave_one_season_out`, for the methods requested.
+
+    Raises:
+        ValueError: If there are no methods and nothing is stored.
     """
     scores_path, fits_path = folder / "scores.csv", folder / "fits.csv"
-    if scores_path.exists() and fits_path.exists():
-        return pd.read_csv(scores_path), pd.read_csv(fits_path)
-    scores, fits = forecast.leave_one_season_out(frame, methods, seed, config)
-    folder.mkdir(parents=True, exist_ok=True)
-    scores.to_csv(scores_path, index=False)
-    fits.to_csv(fits_path, index=False)
-    return scores, fits
+    stored = (pd.read_csv(scores_path), pd.read_csv(fits_path)) if scores_path.exists() and fits_path.exists() else None
+    done = set(stored[0]["method"]) if stored else set()
+    missing = tuple(name for name in methods if name not in done)
+    if missing:
+        new_scores, new_fits = forecast.leave_one_season_out(frame, methods, seed, config, only=missing)
+        folder.mkdir(parents=True, exist_ok=True)
+        scores = pd.concat([stored[0], new_scores], ignore_index=True) if stored else new_scores
+        fits = pd.concat([stored[1], new_fits], ignore_index=True) if stored else new_fits
+        scores.to_csv(scores_path, index=False)
+        fits.to_csv(fits_path, index=False)
+    elif stored is not None:
+        scores, fits = stored
+    else:
+        raise ValueError("no methods were given and nothing is stored")
+    return scores[scores["method"].isin(methods)].reset_index(drop=True), fits[
+        fits["method"].isin(methods)
+    ].reset_index(drop=True)

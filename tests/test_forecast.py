@@ -133,3 +133,68 @@ def test_a_stored_run_is_read_back_and_not_run_again(tmp_path):
     assert (tmp_path / "scores.csv").exists()
     again = load.cached_run(tmp_path, frame.assign(total=0.0), {"Climatology": None}, 1, config)  # data ignored
     assert again[0]["crps"].to_numpy() == pytest.approx(first[0]["crps"].to_numpy(), abs=1e-9)
+
+
+def shared_synthetic(seasons: int = 30, seed: int = 0) -> pd.DataFrame:
+    """Regions whose totals share a season effect, so that their residuals correlate."""
+    generator = np.random.default_rng(seed)
+    dmi = generator.normal(size=seasons)
+    shared = generator.normal(size=seasons)
+    rows = [
+        {
+            "region": name,
+            "season": 2000 + s,
+            "dmi": dmi[s],
+            "total": 500 + 80 * (0.5 * dmi[s] + 0.8 * shared[s] + 0.3 * generator.normal()),
+        }
+        for name in ("A", "B", "C", "D")
+        for s in range(seasons)
+    ]
+    return pd.DataFrame(rows)
+
+
+def test_the_shared_season_effect_is_in_the_model_only_when_asked_and_is_indexed_by_season():
+    data = model.prepare(synthetic(seasons=9))
+    plain, shared = model.slope_model(data, "partial"), model.slope_model(data, "partial", shared_season=True)
+    assert "season_scale" not in plain.named_vars and {"season_scale", "season_offset"} <= set(shared.named_vars)
+    assert list(shared.coords["season"]) == sorted(synthetic(seasons=9)["season"].unique())
+    assert data["season"].shape == data["y"].shape and data["season"].max() == 8
+
+
+def test_the_shared_effect_widens_the_slope_interval_when_the_regions_share_a_season_effect_and_not_otherwise():
+    data = model.prepare(shared_synthetic())
+    widths = {}
+    for shared in (False, True):
+        idata, divergences = model.sample(model.slope_model(data, "partial", shared_season=shared), 1, 400, 400, 2)
+        centre = idata.posterior["centre"].to_numpy().ravel()
+        widths[shared] = np.subtract(*np.percentile(centre, [95, 5]))
+    assert (
+        widths[True] > 1.3 * widths[False]
+    )  # the plain model counts 120 totals as independent, the shared one 30 seasons
+
+
+def test_predictive_draws_of_the_regions_of_a_season_share_one_season_effect():
+    data = model.prepare(shared_synthetic())
+    idata, _ = model.sample(model.slope_model(data, "partial", shared_season=True), 1, 300, 300, 2)
+    draws = model.predictive(idata, np.array([0, 1, 2, 3]), np.zeros(4), np.random.default_rng(0), draws=4000)
+    correlation = np.corrcoef(draws.T)[np.triu_indices(4, 1)].mean()
+    plain, _ = model.sample(model.slope_model(data, "partial"), 1, 300, 300, 2)
+    independent = np.corrcoef(
+        model.predictive(plain, np.array([0, 1, 2, 3]), np.zeros(4), np.random.default_rng(0), 4000).T
+    )
+    assert correlation > 0.4 and abs(independent[np.triu_indices(4, 1)].mean()) < 0.1
+
+
+def test_a_method_added_to_a_stored_run_leaves_the_others_unchanged(tmp_path):
+    frame = synthetic(seasons=6)
+    config = {"draws": 50, "tune": 50, "chains": 1}
+    first_methods = {"Climatology": None, "Partial": ("partial", model.PRIORS["Weak"])}
+    first = load.cached_run(tmp_path, frame, first_methods, 3, config)
+    more = {**first_methods, "Shared": ("partial", model.PRIORS["Weak"], True)}
+    both = load.cached_run(tmp_path, frame, more, 3, config)
+    assert set(both[0]["method"]) == set(more)
+    kept = both[0][both[0]["method"] == "Partial"].reset_index(drop=True)
+    assert kept["crps"].to_numpy() == pytest.approx(
+        first[0][first[0]["method"] == "Partial"]["crps"].to_numpy(), abs=1e-12
+    )
+    assert set(load.cached_run(tmp_path, frame, {"Climatology": None}, 3, config)[0]["method"]) == {"Climatology"}

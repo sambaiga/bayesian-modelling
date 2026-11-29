@@ -54,7 +54,15 @@ def prepare(train: pd.DataFrame, test: pd.DataFrame | None = None) -> dict[str, 
         )
         cutoffs.append(float(np.percentile(scaled, 100 / 3)))
     stacked = pd.concat(parts, ignore_index=True)
-    out.update(region=stacked["region"].to_numpy(), x=stacked["x"].to_numpy(), y=stacked["y"].to_numpy())
+    season_codes = {season: number for number, season in enumerate(sorted(train["season"].unique()))}
+    ordered = pd.concat([train[train["region"] == name] for name in regions], ignore_index=True)
+    out.update(
+        region=stacked["region"].to_numpy(),
+        x=stacked["x"].to_numpy(),
+        y=stacked["y"].to_numpy(),
+        season=ordered["season"].map(season_codes).to_numpy(),
+        seasons=sorted(train["season"].unique()),
+    )
     out["cutoff"] = np.array(cutoffs)
     if test is not None:
         out["test_region"] = test["region"].map(index).to_numpy()
@@ -65,13 +73,24 @@ def prepare(train: pd.DataFrame, test: pd.DataFrame | None = None) -> dict[str, 
     return out
 
 
-def slope_model(data: dict, pooling: str = "partial", prior: tuple[float, float] = PRIORS["Physical"]) -> pm.Model:
+def slope_model(
+    data: dict,
+    pooling: str = "partial",
+    prior: tuple[float, float] = PRIORS["Physical"],
+    shared_season: bool = False,
+) -> pm.Model:
     """The regression of the standardised total on the standardised index, with a slope for each region.
+
+    The regions of one season share the ocean, so their totals are not independent: after the dipole, the residuals of
+    the six regions correlate at about 0.75. With ``shared_season`` every season adds one normal effect that all its
+    regions share, which makes the effective sample the number of seasons and not the number of totals, and widens the
+    posterior of the slope accordingly.
 
     Args:
         data: The output of :func:`prepare`.
         pooling: ``"partial"``, ``"complete"`` or ``"none"``.
         prior: Mean and standard deviation of the normal prior of the slope, or of its mean under partial pooling.
+        shared_season: Whether to add an effect that the regions of a season share.
 
     Returns:
         The PyMC model with the observed totals attached.
@@ -82,7 +101,8 @@ def slope_model(data: dict, pooling: str = "partial", prior: tuple[float, float]
     if pooling not in POOLING:
         raise ValueError(f"pooling must be one of {POOLING}, got {pooling!r}")
     region = np.asarray(data["region"])
-    with pm.Model(coords={"region": data["regions"], "obs": np.arange(region.size)}) as model:
+    coords = {"region": data["regions"], "obs": np.arange(region.size), "season": data["seasons"]}
+    with pm.Model(coords=coords) as model:
         intercept = pm.Normal("intercept", 0.0, 0.5, dims="region")
         noise = pm.HalfNormal("noise", 1.0, dims="region")
         if pooling == "partial":
@@ -96,6 +116,10 @@ def slope_model(data: dict, pooling: str = "partial", prior: tuple[float, float]
         else:
             slope = pm.Normal("slope", *prior, dims="region")
         mean = intercept[region] + slope[region] * np.asarray(data["x"])
+        if shared_season:
+            season_scale = pm.HalfNormal("season_scale", 1.0)
+            season_offset = pm.Normal("season_offset", 0.0, 1.0, dims="season")
+            mean = mean + season_scale * season_offset[np.asarray(data["season"])]
         pm.Normal("total", mean, noise[region], observed=np.asarray(data["y"]), dims="obs")
     return model
 
@@ -131,10 +155,13 @@ def predictive(
 ) -> np.ndarray:
     """Draws of the standardised total of new seasons from the posterior predictive distribution.
 
+    When the model has a shared season effect, one effect is drawn for each posterior sample and shared by every
+    column, so the columns are taken to be the regions of one new season.
+
     Args:
         idata: A fit of :func:`slope_model`.
-        region: Region index of each new season.
-        x: Standardised index of each new season.
+        region: Region index of each new forecast.
+        x: Standardised index of each new forecast.
         generator: Source of the random draws.
         draws: Number of draws.
 
@@ -148,4 +175,7 @@ def predictive(
     noise = posterior["noise"].transpose("sample", "region").to_numpy()[pick]
     region, x = np.asarray(region), np.asarray(x, dtype=float)
     mean = intercept[:, region] + slope[:, region] * x[None, :]
-    return mean + noise[:, region] * generator.standard_normal(mean.shape)
+    shared = 0.0
+    if "season_scale" in posterior:
+        shared = posterior["season_scale"].to_numpy()[pick][:, None] * generator.standard_normal((draws, 1))
+    return mean + shared + noise[:, region] * generator.standard_normal(mean.shape)
