@@ -60,3 +60,26 @@ def test_join_indices_keeps_the_seasons_that_have_an_index():
     totals = pd.DataFrame({"region": ["A", "A"], "season": [2020, 2021], "total": [500.0, 600.0]})
     out = seasons.join_indices(totals, pd.DataFrame({"dmi": [0.3]}, index=[2021]))
     assert out["season"].tolist() == [2021] and out["dmi"].tolist() == [0.3]
+
+
+def test_the_shipped_rainfall_gives_forty_four_complete_seasons_for_each_of_six_regions():
+    from bayes.climate import load
+
+    totals = seasons.seasonal_totals(load.regional_rainfall())
+    counts = totals.groupby("region").size()
+    assert len(counts) == 6 and (counts == 44).all()
+    means = totals.groupby("region")["total"].mean()
+    assert means["Dodoma"] == pytest.approx(646, abs=1) and means["Njombe"] == pytest.approx(1154, abs=1)
+    assert totals["season"].min() == 1981 and totals["season"].max() == 2025
+
+
+def test_the_index_cache_is_written_once_and_read_back(tmp_path, monkeypatch):
+    from bayes.climate import load
+
+    calls = []
+    monkeypatch.setattr(indices, "fetch", lambda url, timeout=60: calls.append(url) or indices.parse_monthly(TEXT))
+    first = load.dipole(tmp_path / "indices.csv")
+    again = load.dipole(tmp_path / "indices.csv")
+    assert len(calls) == 2 and first.loc[2008, "dmi"] == pytest.approx(
+        again.loc[2008, "dmi"]
+    )  # two files, one download
