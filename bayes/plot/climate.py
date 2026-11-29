@@ -36,10 +36,12 @@ from lets_plot import (
 )
 import numpy as np
 import pandas as pd
-from scipy.stats import norm
+from scipy.stats import gaussian_kde, norm
 
 from .hierarchy import label, tint
 from .theme import BLUE, GREY, INK, ORANGE, SLATE, canvas, columns, site_theme
+
+ORANGE_TEXT = "#B3471B"  # orange darkened to read as text, as in the concept diagrams
 
 
 def coverage(table: pd.DataFrame):  # noqa: ANN201
@@ -107,6 +109,107 @@ def slope_priors(priors: dict[str, tuple[float, float]], observed: np.ndarray): 
         + scale_x_continuous(limits=[-1.6, 1.6], breaks=[-1, 0, 1])
         + labs(x="Slope on the dipole (standard deviations)", y="")
         + theme(axis_line_y=element_blank(), axis_text_y=element_blank(), axis_ticks_y=element_blank())
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def posterior(draws: dict[str, np.ndarray], prior: tuple[float, float], interval: tuple[float, float]):  # noqa: ANN201
+    """The common slope before and after the data, with the interval of resampled seasons below it.
+
+    Three curves are drawn: the prior, a posterior that treats the totals as independent, and the posterior with a
+    shared season effect.
+
+    Args:
+        draws: Posterior draws of the common slope, the subject (shared season effect) first and the plain model second.
+        prior: Mean and standard deviation of the prior of the slope.
+        interval: Lower and upper end of the 90% interval from resampling whole seasons.
+
+    Returns:
+        The figure.
+
+    Raises:
+        ValueError: If the draws are not those of exactly two models.
+    """
+    if len(draws) != 2:
+        raise ValueError("draws must hold the subject and one comparison")
+    subject, plain = list(draws)
+    grid = np.linspace(-0.4, 1.2, 400)
+    curves = pd.concat(
+        [pd.DataFrame({"x": grid, "y": gaussian_kde(values)(grid), "curve": name}) for name, values in draws.items()]
+        + [pd.DataFrame({"x": grid, "y": norm.pdf(grid, *prior), "curve": "Prior"})]
+    )
+    peak = float(curves["y"].max())
+    bracket = pd.DataFrame({"lower": [interval[0]], "upper": [interval[1]], "y": [-0.09 * peak]})
+    notes = pd.DataFrame(
+        {
+            "x": [0.66, -0.38, 0.58, (interval[0] + interval[1]) / 2],
+            "y": [0.42 * peak, 0.3 * peak, 0.9 * peak, -0.2 * peak],
+            "label": [subject, "Prior", plain, "Resampled seasons"],
+        }
+    )
+    look = {subject: BLUE, plain: BLUE, "Prior": SLATE}
+    dash = {subject: "solid", plain: "dashed", "Prior": "dotted"}
+    return (
+        ggplot(curves, aes("x", "y", color="curve", linetype="curve", size="curve"))
+        + geom_line()
+        + geom_segment(
+            aes(x="lower", xend="upper", y="y", yend="y"), data=bracket, color=ORANGE, size=1.6, inherit_aes=False
+        )
+        + label(notes.iloc[[0]], BLUE, hjust=0.0, size=5.0)
+        + label(notes.iloc[[1]], SLATE, hjust=0.0, size=5.0)
+        + label(notes.iloc[[2]], BLUE, hjust=0.0, size=5.0)
+        + label(notes.iloc[[3]], ORANGE_TEXT, hjust=0.5, size=5.0)
+        + scale_color_manual(values=look)
+        + scale_linetype_manual(values=dash)
+        + scale_size_manual(values={subject: 1.6, plain: 1.0, "Prior": 0.9})
+        + scale_x_continuous(limits=[-0.4, 1.35], breaks=[0, 0.25, 0.5, 0.75, 1.0])
+        + labs(x="Common slope on the dipole (standard deviations)", y="")
+        + theme(axis_line_y=element_blank(), axis_text_y=element_blank(), axis_ticks_y=element_blank())
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def fan(frame: pd.DataFrame, region: str):  # noqa: ANN201
+    """Held-out forecasts of one region: the 90% band and median of the model, the band of climatology, the outcomes.
+
+    Args:
+        frame: Rows with ``season``, ``median``, ``lower``, ``upper``, ``observed``, ``reference_lower`` and
+            ``reference_upper``, one for each held-out season of the region.
+        region: Name of the region, written in the label of the band.
+
+    Returns:
+        The figure.
+    """
+    outside = frame[(frame["observed"] < frame["lower"]) | (frame["observed"] > frame["upper"])]
+    inside = frame.drop(outside.index)
+    first = frame["season"].min()
+    notes = pd.DataFrame(
+        {
+            "x": [first, first],
+            "y": [float(frame["upper"].max()) + 0.55, float(frame["reference_upper"].max()) + 0.15],
+            "label": [f"Forecast, 90% band ({region})", "Climatology"],
+        }
+    )
+    plot = (
+        ggplot(frame)
+        + geom_ribbon(aes(x="season", ymin="lower", ymax="upper"), fill=tint(BLUE, 0.82), color="rgba(0,0,0,0)")
+        + geom_line(aes("season", "reference_lower"), color=SLATE, linetype="dashed", size=0.7)
+        + geom_line(aes("season", "reference_upper"), color=SLATE, linetype="dashed", size=0.7)
+        + geom_line(aes("season", "median"), color=BLUE, size=1.6)
+        + geom_point(aes("season", "observed"), data=inside, color=SLATE, shape=21, fill="white", size=2.6, stroke=1.0)
+    )
+    if len(outside):
+        plot += geom_point(
+            aes("season", "observed"), data=outside, color=ORANGE, shape=21, fill="white", size=3.2, stroke=1.4
+        )
+    return (
+        plot
+        + label(notes.iloc[[0]], BLUE, size=5.0)
+        + label(notes.iloc[[1]], SLATE, size=5.0)
+        + scale_x_continuous(breaks=[1985, 1995, 2005, 2015, 2025], labels=["1985", "1995", "2005", "2015", "2025"])
+        + labs(x="Season (starting year)", y="Standardised total")
         + site_theme()
         + canvas(440, 300)
     )

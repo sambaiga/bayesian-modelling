@@ -27,6 +27,7 @@ def test_every_icon_that_the_diagrams_use_exists_in_the_font():
         concepts.partial(CELLS, HELD, COLOURS),
         concepts.decision(),
         concepts.dipole(),
+        concepts.farm_decision(),
     ]
     glyphs = {text for figure in figures for text in texts(figure) if len(text) == 1}
     assert len(glyphs) >= 8  # the batteries, the curves, the group, the layers, the signpost and the rest
@@ -113,3 +114,13 @@ def test_the_dipole_scene_spends_orange_only_on_the_warm_west_and_never_on_a_lar
         if patch.get_facecolor()[:3] == pytest.approx(mpl.colors.to_rgb(concepts.ORANGE), abs=1e-3)
     ]
     assert len(discs) == 1 and discs[0].get_width() < 8.0  # the sun, a small mark; every orange area is a pale tint
+
+
+def test_the_farm_decision_names_the_forecast_the_rule_and_both_actions_and_the_pooling_decision_is_unchanged():
+    found = " ".join(texts(concepts.farm_decision()))
+    assert all(
+        word in found
+        for word in ("Forecast", "Predict", "Compare", "Take no action", "Protect the crop", "season is below normal")
+    )
+    assert any("alpha" in text for text in texts(concepts.farm_decision()))
+    assert "Retire the cell" in " ".join(texts(concepts.decision()))  # the Part 3 diagram keeps its words

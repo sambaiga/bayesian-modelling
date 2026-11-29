@@ -319,22 +319,22 @@ def partial(chemistry_of: dict[str, str], held_out: list[str], colours: dict[str
     return plt.close(fig) or fig
 
 
-def decision() -> plt.Figure:
-    """The decision of an operator: three steps, then the probability axis split at the threshold ``alpha``.
+def _decision_scene(
+    steps: list[tuple[str, str, str]], leave: tuple[str, str, str], act: tuple[str, str, str], axis: str
+) -> plt.Figure:
+    """Three steps, then a probability axis split at the threshold ``alpha`` into the two actions.
 
-    The cost ``C`` of retiring and the loss ``L`` of a cell left in service while below the threshold enter only through
-    their ratio ``alpha``; retiring is the cheaper choice when the probability exceeds it.
+    Args:
+        steps: Icon, title and note of the three steps.
+        leave: Icon, title and note of the action below the threshold.
+        act: Icon, title and note of the action above the threshold.
+        axis: Label of the probability axis.
 
     Returns:
         The figure.
     """
     fig, ax = _canvas(66.0)
     top, card_width, card_height = 58.0, 33.0, 21.0
-    steps = [
-        ("clipboard2-pulse", "Inspect", "measure the cell"),
-        ("bar-chart-line", "Predict", "probability p that\nthe cell is below 80%"),
-        ("signpost-split", "Compare", r"$p$ with $\alpha = C / L$"),
-    ]
     gap = (WIDTH - 4.0 - 3 * card_width) / 2
     for index, (name, first, second) in enumerate(steps):
         left = 2.0 + index * (card_width + gap)
@@ -354,24 +354,53 @@ def decision() -> plt.Figure:
     ax.add_patch(Rectangle((cut, base), right - cut, band, facecolor=tint(BLUE, 0.84), edgecolor="none", zorder=1))
     _line(ax, (cut, base), (cut, base + band + 3.0), colour=ORANGE, width=1.6, dashed=True)
     _text(ax, (cut, base + band + 5.0), r"$\alpha = C / L$", ORANGE_TEXT, NOTE, MEDIUM, ha="center", va="center")
-    _glyph(ax, (left + 5.0, base + band / 2), "exclamation-triangle", 12.0, SLATE)
-    _text(ax, (left + 10.0, base + band / 2 + 2.6), "Leave in service", INK, NOTE - 0.6, MEDIUM, ha="left", va="center")
-    _text(ax, (left + 10.0, base + band / 2 - 2.8), "risk the loss L", SLATE, NOTE - 1.4, ha="left", va="center")
-    _glyph(ax, (cut + 6.0, base + band / 2), "arrow-repeat", 12.0, BLUE)
-    _text(ax, (cut + 11.5, base + band / 2 + 2.6), "Retire the cell", INK, NOTE - 0.6, MEDIUM, ha="left", va="center")
-    _text(ax, (cut + 11.5, base + band / 2 - 2.8), "pay the cost C", SLATE, NOTE - 1.4, ha="left", va="center")
+    for (name, title, note), x_icon, colour in ((leave, left + 5.0, SLATE), (act, cut + 6.0, BLUE)):
+        _glyph(ax, (x_icon, base + band / 2), name, 12.0, colour)
+        _text(ax, (x_icon + 5.0, base + band / 2 + 2.6), title, INK, NOTE - 0.6, MEDIUM, ha="left", va="center")
+        _text(ax, (x_icon + 5.0, base + band / 2 - 2.8), note, SLATE, NOTE - 1.4, ha="left", va="center")
     for position, label in ((left, "0"), (right, "1")):
         _text(ax, (position, base - 3.2), label, SLATE, NOTE - 1.0, ha="center", va="center")
-    _text(
-        ax,
-        ((left + right) / 2, base - 3.2),
-        "Probability p that the cell is below 80%",
-        SLATE,
-        NOTE - 1.0,
-        ha="center",
-        va="center",
-    )
+    _text(ax, ((left + right) / 2, base - 3.2), axis, SLATE, NOTE - 1.0, ha="center", va="center")
     return plt.close(fig) or fig
+
+
+def decision() -> plt.Figure:
+    """The decision of an operator: three steps, then the probability axis split at the threshold ``alpha``.
+
+    The cost ``C`` of retiring and the loss ``L`` of a cell left in service while below the threshold enter only through
+    their ratio ``alpha``; retiring is the cheaper choice when the probability exceeds it.
+
+    Returns:
+        The figure.
+    """
+    return _decision_scene(
+        [
+            ("clipboard2-pulse", "Inspect", "measure the cell"),
+            ("bar-chart-line", "Predict", "probability p that\nthe cell is below 80%"),
+            ("signpost-split", "Compare", r"$p$ with $\alpha = C / L$"),
+        ],
+        ("exclamation-triangle", "Leave in service", "risk the loss L"),
+        ("arrow-repeat", "Retire the cell", "pay the cost C"),
+        "Probability p that the cell is below 80%",
+    )
+
+
+def farm_decision() -> plt.Figure:
+    """The decision of a farmer before the rains: a forecast, a probability, and a protective action above ``alpha``.
+
+    Returns:
+        The figure.
+    """
+    return _decision_scene(
+        [
+            ("cloud-rain", "Forecast", "dipole index of October"),
+            ("bar-chart-line", "Predict", "probability p that the\nseason is below normal"),
+            ("signpost-split", "Compare", r"$p$ with $\alpha = C / L$"),
+        ],
+        ("exclamation-triangle", "Take no action", "risk the loss L"),
+        ("shield-check", "Protect the crop", "pay the cost C"),
+        "Probability p that the season is below normal",
+    )
 
 
 def _sky(ax: plt.Axes, left: float, bottom: float, width: float, height: float, top: str, base: str) -> None:

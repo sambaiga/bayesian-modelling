@@ -123,3 +123,45 @@ def test_value_refuses_more_lines_than_colour_can_identify_and_draws_no_orange()
     three = many[many["method"].isin(list("ABC"))]
     scale = [item for item in climate.value(three, "A").as_dict()["scales"] if item.get("aesthetic") == "color"][0]
     assert "#e26029" not in [value.lower() for value in scale["values"]]
+
+
+def test_posterior_draws_three_curves_and_the_resampled_interval_in_orange_and_refuses_other_counts():
+    generator = np.random.default_rng(0)
+    draws = {"Shared": generator.normal(0.47, 0.1, 800), "Independent": generator.normal(0.49, 0.05, 800)}
+    figure = climate.posterior(draws, (0.3, 0.3), (0.21, 0.69))
+    spec = figure.as_dict()
+    assert labels_of(spec) == {"Shared", "Independent", "Prior", "Resampled seasons"}
+    segments = [layer for layer in spec["layers"] if layer["geom"] == "segment"]
+    assert len(segments) == 1 and segments[0]["color"].lower() == "#e26029"
+    assert "<svg" in inline_svg(figure)
+    with pytest.raises(ValueError, match="subject and one comparison"):
+        climate.posterior({"Shared": draws["Shared"]}, (0.3, 0.3), (0.21, 0.69))
+
+
+def fan_frame(outside: bool) -> pd.DataFrame:
+    seasons = np.arange(1981, 1991)
+    frame = pd.DataFrame(
+        {
+            "season": seasons,
+            "median": np.zeros(10),
+            "lower": -np.ones(10),
+            "upper": np.ones(10),
+            "reference_lower": -1.7 * np.ones(10),
+            "reference_upper": 1.7 * np.ones(10),
+            "observed": np.linspace(-0.8, 0.8, 10),
+        }
+    )
+    if outside:
+        frame.loc[3, "observed"] = 1.5
+    return frame
+
+
+@pytest.mark.parametrize("outside", [False, True])
+def test_fan_marks_an_outcome_beyond_the_band_in_orange_and_draws_without_one(outside):
+    figure = climate.fan(fan_frame(outside), "Dodoma")
+    spec = figure.as_dict()
+    points = [layer for layer in spec["layers"] if layer["geom"] == "point"]
+    orange = [layer for layer in points if layer["color"].lower() == "#e26029"]
+    assert len(orange) == (1 if outside else 0)
+    assert any("Dodoma" in text for text in labels_of(spec)) and "Climatology" in labels_of(spec)
+    assert "<svg" in inline_svg(figure)
