@@ -196,3 +196,24 @@ def test_quote_under_priors_has_a_row_for_each_stop_prior_and_chemistry_and_orde
     out = eol_study.quote_under_priors(table, (stop,), {"Wide": (1.5, 1.0), "Tight": (4.0, 0.1)}, tmp_path, TINY)
     assert len(out) == 4 and set(out["prior"]) == {"Wide", "Tight"} and set(out["chemistry"]) == {"A", "B"}
     assert ((out["lower"] <= out["median"]) & (out["median"] <= out["upper"])).all() and (out["lower"] > 0).all()
+
+
+def test_testing_gain_is_the_fall_in_the_total_loss_per_cell_cycle_of_the_step():
+    rows = []
+    for stop, cells, proven, line in ((500.0, 10, 100.0, 400.0), (600.0, 6, 60.0, 50.0), (700.0, 2, 30.0, 10.0)):
+        rows += [
+            {"stop": stop, "method": "Proven", "cells": cells, "total": proven},
+            {"stop": stop, "method": "Line", "cells": cells, "total": line},
+        ]
+    out = eol_study.testing_gain(pd.DataFrame(rows), from_stop=600.0)
+    assert out["stop"].tolist() == [600.0, 700.0] and out["total"].tolist() == [50.0, 10.0]  # the line from 600
+    assert out["gain"].tolist() == pytest.approx([(100.0 - 50.0) / (10 * 100.0), (50.0 - 10.0) / (6 * 100.0)])
+
+
+def test_testing_gain_needs_both_methods_at_two_stops():
+    rows = [
+        {"stop": 500.0, "method": "Proven", "cells": 4, "total": 10.0},
+        {"stop": 500.0, "method": "Line", "cells": 4, "total": 9.0},
+    ]
+    with pytest.raises(ValueError, match="at least two"):
+        eol_study.testing_gain(pd.DataFrame(rows))

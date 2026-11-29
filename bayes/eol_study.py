@@ -289,6 +289,41 @@ def skill(summary: pd.DataFrame, reference: str = "Proven", value: str = "pinbal
     return others.reset_index(drop=True)
 
 
+def testing_gain(
+    summary: pd.DataFrame, reference: str = "Proven", method: str = "Line", from_stop: float = 600
+) -> pd.DataFrame:
+    """The fall in the total loss of the rating for each cell-cycle that the test runs on, step by step.
+
+    The rating is the ``reference`` at the stops before ``from_stop`` and ``method`` from it, the rule that the
+    skill of the methods supports. The saving of a step is the fall in the total loss divided by the cell-cycles of
+    the step, the running cells at its start times its length.
+
+    Args:
+        summary: The output of :func:`summarise`, with the two methods at every stop.
+        reference: The method that rates before ``from_stop``.
+        method: The method that rates from ``from_stop``.
+        from_stop: First stop at which ``method`` is used.
+
+    Returns:
+        One row for each step with ``stop`` (its end), ``total`` (the loss at its end) and ``gain`` (the saving for each
+        cell-cycle of testing).
+
+    Raises:
+        ValueError: If a stop lacks a row for one of the methods or fewer than two stops are given.
+    """
+    wide = summary[summary["method"].isin([reference, method])].pivot(
+        index="stop", columns="method", values=["total", "cells"]
+    )
+    if wide.isna().any().any() or len(wide) < 2:
+        raise ValueError("every stop needs both methods and there must be at least two stops")
+    stops = wide.index.to_numpy(float)
+    total = np.where(stops < from_stop, wide[("total", reference)], wide[("total", method)])
+    running = wide[("cells", reference)].to_numpy(float)
+    length = np.diff(stops)
+    gain = (total[:-1] - total[1:]) / (running[:-1] * length)
+    return pd.DataFrame({"stop": stops[1:], "total": total[1:], "gain": gain})
+
+
 def run(
     frame: pd.DataFrame,
     table: pd.DataFrame,

@@ -142,3 +142,27 @@ def test_observed_loss_is_one_hundred_minus_the_state_of_health():
     out = degradation.observed_loss(frame)
     assert list(out.columns) == ["cell", "cycle", "loss"] and len(out) == len(frame)
     assert out["loss"].to_numpy() == pytest.approx(100.0 - frame["soh"].to_numpy())
+
+
+def test_fitted_slope_matches_a_finite_difference_of_the_fitted_path(tmp_path):
+    from bayes.regression import hierarchical as hier
+
+    frame = synthetic()
+    idata = hier.sample(degradation.path_model(frame), tmp_path / "path.nc", seed=1, draws=200, tune=300, chains=2)
+    a = idata.posterior["a_cell"]
+    b = idata.posterior["b_cell"]
+
+    def loss(cycle: float):
+        return (np.exp(a) * (cycle / degradation.CYCLE_UNIT) ** b).mean(("chain", "draw")).to_series()
+
+    slope = degradation.fitted_slope(idata, 600.0)
+    assert slope.index.tolist() == loss(600.0).index.tolist()
+    # the mean of the slope over draws equals the slope of the mean to first order, so compare per draw
+    step = 1.0
+    per_draw = (
+        (np.exp(a) * ((600.0 + step) / 500.0) ** b - np.exp(a) * ((600.0 - step) / 500.0) ** b) / (2 * step) * 100.0
+    )
+    assert slope.to_numpy() == pytest.approx(per_draw.mean(("chain", "draw")).to_series().to_numpy(), rel=1e-4)
+    assert (slope > 0).all() and degradation.fitted_slope(idata, 600.0, per=1.0).iloc[0] == pytest.approx(
+        slope.iloc[0] / 100
+    )

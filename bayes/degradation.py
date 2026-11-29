@@ -92,6 +92,27 @@ def cell_crossings(idata, loss: float = 20.0) -> pd.DataFrame:
     return pd.DataFrame(crossing_cycle(a.to_numpy(), b.to_numpy(), loss), columns=a["cell"].to_numpy())
 
 
+def fitted_slope(idata, cycle: float, per: float = 100.0, unit: float = CYCLE_UNIT) -> pd.Series:
+    """Posterior mean slope of the fitted path of each cell at a cycle, in points of loss for each ``per`` cycles.
+
+    The path ``exp(a) * (t / unit) ** b`` has the slope ``exp(a) * b * (t / unit) ** (b - 1) / unit``. A shape ``b``
+    below 1 makes the path concave, so its slope at a late cycle can lie well below the slope that was measured.
+
+    Args:
+        idata: A fit of :func:`path_model` with ``a_cell`` and ``b_cell`` in its posterior.
+        cycle: The cycle at which the slope is read.
+        per: Number of cycles of the slope, 100 for points per 100 cycles.
+        unit: The reference cycle of the model.
+
+    Returns:
+        The slope of every cell, indexed by cell.
+    """
+    a = idata.posterior["a_cell"]
+    b = idata.posterior["b_cell"]
+    slope = np.exp(a) * b * (cycle / unit) ** (b - 1.0) / unit * per
+    return slope.mean(("chain", "draw")).to_series()
+
+
 def path_bands(idata, cycles: np.ndarray, level: float = 0.9, draws: int = 1000, seed: int = 0) -> pd.DataFrame:
     """Posterior median and central band of the loss path of every cell.
 
