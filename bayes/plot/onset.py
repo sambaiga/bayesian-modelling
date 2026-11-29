@@ -34,10 +34,10 @@ import numpy as np
 import pandas as pd
 from scipy.stats import gaussian_kde
 
+from bayes.climate.onset import WINDOW_DAYS as WINDOW
+
 from .hierarchy import label, tint
 from .theme import BLUE, GREY, INK, ORANGE, SLATE, canvas, columns, site_theme
-
-WINDOW = 92  # days from 1 November to 31 January
 
 
 def onsets(table: pd.DataFrame):  # noqa: ANN201
@@ -94,19 +94,20 @@ def onsets(table: pd.DataFrame):  # noqa: ANN201
         plot
         + (label(notes, ORANGE, size=5.0) if len(notes) else geom_blank())
         + scale_y_discrete(limits=order)
-        + scale_x_continuous(limits=[0, WINDOW + 30.0], breaks=[0, 30, 60, 92], labels=["0", "30", "60", "92"])
-        + labs(x="Days from 1 November to the onset", y="")
+        + scale_x_continuous(limits=[0, WINDOW + 30.0], breaks=[1, 30, 60, 92])
+        + labs(x="Onset day (1 November is day 1)", y="")
         + site_theme()
         + canvas(440, 300)
     )
 
 
 def relation(points: pd.DataFrame, line: pd.DataFrame):  # noqa: ANN201
-    """The onset of each season against the dipole index, one panel for each region, with the fitted median onset.
+    """The onset day of each season against the dipole index, one panel for each region, with the fitted median onset.
 
     Args:
-        points: Rows with ``region``, ``dmi``, ``onset`` (days; the window end for a censored season) and ``event``.
-        line: Rows with ``region``, ``dmi`` and ``median`` of the fitted median onset in days.
+        points: Rows with ``region``, ``dmi``, ``onset`` (the day, 1 November being day 1, and the end of the window
+            for a censored season) and ``event``.
+        line: Rows with ``region``, ``dmi`` and ``median`` of the fitted median onset day.
 
     Returns:
         The figure.
@@ -124,8 +125,8 @@ def relation(points: pd.DataFrame, line: pd.DataFrame):  # noqa: ANN201
         plot
         + geom_line(aes("dmi", "median"), data=line, color=BLUE, size=1.3)
         + facet_wrap("region", ncol=columns(3, 2))
-        + scale_y_continuous(limits=[0, WINDOW + 4.0], breaks=[0, 30, 60, 92])
-        + labs(x="Dipole index", y="Onset (days from 1 November)")
+        + scale_y_continuous(limits=[0, WINDOW + 4.0], breaks=[1, 30, 60, 92])
+        + labs(x="Dipole index", y="Onset day (1 = 1 Nov)")
         + site_theme()
         + canvas(660, 380, 6, 3, 2)
     )
@@ -174,9 +175,9 @@ def loss_curve(days: np.ndarray, curve: np.ndarray, best: dict[str, float]):  # 
         )
         + label(notes.iloc[[0]], SLATE, hjust=-0.05, size=5.0)
         + label(notes.iloc[[1]], BLUE, hjust=0.5, size=5.0)
-        + scale_x_continuous(limits=[float(np.min(days)), float(np.max(days))], breaks=[0, 30, 60, 92])
+        + scale_x_continuous(limits=[float(np.min(days)), float(np.max(days))], breaks=[1, 30, 60, 92])
         + scale_y_continuous(limits=[0.0, top * 1.02])
-        + labs(x="Planting day (days from 1 November)", y="Expected loss")
+        + labs(x="Planting day (1 November is day 1)", y="Expected loss")
         + site_theme()
         + canvas(440, 300)
     )
@@ -227,7 +228,7 @@ def densities(draws: dict[str, np.ndarray], reach: float = 150.0):  # noqa: ANN2
         + scale_linetype_manual(values={names[0]: "solid", names[1]: "dashed"})
         + scale_size_manual(values={names[0]: 1.6, names[1]: 1.0})
         + scale_x_continuous(limits=[0.0, reach], breaks=[0, 30, 60, 92, 120])
-        + labs(x="Onset (days from 1 November)", y="")
+        + labs(x="Onset day (1 November is day 1)", y="")
         + theme(
             legend_position="bottom",
             legend_title=element_blank(),

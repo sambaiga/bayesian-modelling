@@ -90,10 +90,10 @@ def test_the_pooling_levels_differ_in_what_they_sample_and_an_unknown_level_is_r
         om.onset_model(data, "some")
 
 
-def fit_like(slope: float, shape: float = 2.5, season_scale: float | None = None) -> object:
+def fit_like(slope: float, shape: float = 2.5, season_scale: float | None = None, level: float = np.log(0.8)) -> object:
     draws, regions = 400, ["A", "B"]
     base = {
-        "intercept": (("chain", "draw", "region"), np.full((1, draws, 2), np.log(0.8))),
+        "intercept": (("chain", "draw", "region"), np.full((1, draws, 2), level)),
         "slope": (("chain", "draw", "region"), np.full((1, draws, 2), slope)),
         "shape": (("chain", "draw"), np.full((1, draws), shape)),
     }
@@ -220,3 +220,93 @@ def test_the_median_curve_matches_the_weibull_median_of_each_region_at_each_inde
     expected = om.SCALE * 0.8 * np.log(2.0) ** (1 / 2.5) * np.exp(-0.3 * np.array([-1.0, 0.0, 1.0]))
     assert list(curve["region"]) == ["A"] * 3 + ["B"] * 3
     assert curve["median"].to_numpy()[:3] == pytest.approx(expected)
+
+
+def correlated_data(shared: float, seed: int = 5) -> dict:
+    generator = np.random.default_rng(seed)
+    effect = generator.normal(0.0, shared, 60)
+    rows = []
+    for region in "ABCD":
+        for season in range(60):
+            time = om.SCALE * 0.7 * np.exp(effect[season]) * generator.weibull(4.0)
+            rows.append(
+                {
+                    "region": region,
+                    "season": season,
+                    "dmi": float(season % 7),
+                    "time": min(time, 92.0),
+                    "event": time < 92.0,
+                }
+            )
+    return om.prepare(pd.DataFrame(rows))
+
+
+def test_the_residual_correlation_is_near_zero_without_a_season_effect_and_large_with_one():
+    independent = np.mean([om.residual_correlation(correlated_data(0.0, seed)) for seed in range(10)])
+    shared = np.mean([om.residual_correlation(correlated_data(0.6, seed)) for seed in range(10)])
+    assert abs(independent) < 0.05 and shared > 0.6  # a single seed can stray by 0.15, the mean over ten does not
+
+
+def test_the_implied_correlation_follows_the_closed_form_and_needs_a_shared_effect():
+    idata = fit_like(slope=0.0, shape=2.0, season_scale=0.5)
+    implied = om.implied_correlation(idata)
+    assert implied[0] == pytest.approx(0.25 / (0.25 + np.pi**2 / 24.0))
+    with pytest.raises(ValueError, match="no shared season effect"):
+        om.implied_correlation(fit_like(slope=0.0))
+
+
+def test_a_shape_for_each_region_has_its_own_likelihood_and_the_functions_for_one_shape_refuse_such_a_fit():
+    data = om.prepare(records())
+    model = om.onset_model(data, "complete", region_shape=True)
+    point = model.initial_point()
+    point.update(
+        {
+            "shape_level": np.log(2.0),
+            "shape_spread_log__": np.log(0.2),
+            "shape_offset": np.array([1.0, -1.0]),
+            "level": -0.1,
+            "level_spread_log__": np.log(0.2),
+            "level_offset": np.array([0.5, -0.7]),
+            "common": -0.3,
+        }
+    )
+    logp = float(model.compile_logp(vars=[model["time"]], sum=True)(point))
+    shape = np.exp(np.log(2.0) + 0.2 * np.array([1.0, -1.0]))[data["region"]]
+    scale = np.exp((-0.1 + 0.2 * np.array([0.5, -0.7]))[data["region"]] - 0.3 * data["x"])
+    time = data["time"] / om.SCALE
+    by_hand = np.where(
+        data["event"], weibull_min.logpdf(time, shape, scale=scale), weibull_min.logsf(time, shape, scale=scale)
+    )
+    assert logp == pytest.approx(float(by_hand.sum()), abs=1e-9)
+    posterior = xr.Dataset(
+        {
+            "intercept": (("chain", "draw", "region"), np.zeros((1, 5, 2))),
+            "slope": (("chain", "draw", "region"), np.zeros((1, 5, 2))),
+            "shape": (("chain", "draw", "region"), np.full((1, 5, 2), 2.0)),
+        },
+        coords={"chain": [0], "draw": range(5), "region": ["A", "B"]},
+    )
+    fit = inference.make(posterior=posterior)
+    with pytest.raises(ValueError, match="shape for each region"):
+        om.days_per_deviation(fit)
+    with pytest.raises(ValueError, match="shape for each region"):
+        om.predictive(fit, np.array([0]), np.array([0.0]), np.random.default_rng(0), draws=5)
+
+
+def test_the_censored_counts_follow_the_probability_of_a_time_beyond_the_window():
+    level, shape = np.log(1.8), 2.5
+    data = om.prepare(records(seasons=100, censored=0.2))
+    counts = om.censored_counts(
+        fit_like(slope=0.0, shape=shape, level=level), data, np.random.default_rng(0), draws=2000
+    )
+    beyond = float(np.exp(-((onset_days() / (om.SCALE * 1.8)) ** shape)))  # the survival function at the window end
+    assert list(counts["region"]) == ["A", "B"]
+    assert counts["median"].to_numpy() == pytest.approx([100 * beyond] * 2, rel=0.08)
+    assert (counts["lower"] <= counts["median"]).all() and (counts["median"] <= counts["upper"]).all()
+    assert counts["observed"].tolist() == [int((~data["event"][data["region"] == code]).sum()) for code in (0, 1)]
+
+
+def onset_days() -> float:
+    from bayes.climate import onset
+
+    return float(onset.WINDOW_DAYS)

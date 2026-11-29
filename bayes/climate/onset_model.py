@@ -21,6 +21,7 @@ from scipy.optimize import minimize
 from scipy.stats import weibull_min
 
 from bayes.climate.indices import standardise
+from bayes.climate.onset import WINDOW_DAYS
 from bayes.inference import dataset
 
 SCALE = 50.0  # days in one unit of time
@@ -83,6 +84,7 @@ def onset_model(
     pooling: str = "partial",
     prior: tuple[float, float] = PRIORS["Physical"],
     shared_season: bool = False,
+    region_shape: bool = False,
 ) -> pm.Model:
     """The Weibull regression of the time to onset on the standardised index, with a slope for each region.
 
@@ -91,6 +93,9 @@ def onset_model(
         pooling: ``"partial"``, ``"complete"`` or ``"none"`` for the slopes.
         prior: Mean and standard deviation of the normal prior of the slope, or of its mean under partial pooling.
         shared_season: Whether to add an effect on the log scale that the regions of a season share.
+        region_shape: Whether each region has its own Weibull shape, drawn from a common distribution, instead of one
+            shape for all regions. The other functions of this module read a fit with one shape; the variant is for
+            comparing the two by leave-one-out.
 
     Returns:
         The PyMC model with the times attached, censored where no onset was seen.
@@ -105,7 +110,13 @@ def onset_model(
     upper = np.where(np.asarray(data["event"], dtype=bool), np.inf, time)  # a record at its upper bound is censored
     coords = {"region": data["regions"], "obs": np.arange(region.size), "season": data["seasons"]}
     with pm.Model(coords=coords) as model:
-        shape = pm.LogNormal("shape", np.log(2.5), 0.4)
+        if region_shape:
+            shape_level = pm.Normal("shape_level", np.log(2.5), 0.3)
+            shape_spread = pm.HalfNormal("shape_spread", 0.3)
+            shape_offset = pm.Normal("shape_offset", 0.0, 1.0, dims="region")
+            shape = pm.Deterministic("shape", pm.math.exp(shape_level + shape_spread * shape_offset), dims="region")
+        else:
+            shape = pm.LogNormal("shape", np.log(2.5), 0.4)
         level = pm.Normal("level", np.log(0.8), 0.5)
         level_spread = pm.HalfNormal("level_spread", 0.3)
         level_offset = pm.Normal("level_offset", 0.0, 1.0, dims="region")
@@ -127,13 +138,24 @@ def onset_model(
             log_scale = log_scale + season_scale * season_offset[np.asarray(data["season"])]
         pm.Censored(
             "time",
-            pm.Weibull.dist(alpha=shape, beta=pm.math.exp(log_scale)),
+            pm.Weibull.dist(alpha=shape[region] if region_shape else shape, beta=pm.math.exp(log_scale)),
             lower=None,
             upper=upper,
             observed=time,
             dims="obs",
         )
     return model
+
+
+def _common_shape(posterior) -> np.ndarray:
+    """The shape of a fit with one shape for all regions, one value for each sample.
+
+    Raises:
+        ValueError: If the fit has a shape for each region.
+    """
+    if "region" in posterior["shape"].dims:
+        raise ValueError("the fit has a shape for each region; this function reads a fit with one shape")
+    return posterior["shape"].to_numpy()
 
 
 def predictive(
@@ -159,7 +181,7 @@ def predictive(
     pick = generator.choice(posterior.sizes["sample"], size=draws, replace=posterior.sizes["sample"] < draws)
     intercept = posterior["intercept"].transpose("sample", "region").to_numpy()[pick]
     slope = posterior["slope"].transpose("sample", "region").to_numpy()[pick]
-    shape = posterior["shape"].to_numpy()[pick][:, None]
+    shape = _common_shape(posterior)[pick][:, None]
     region, x = np.asarray(region), np.asarray(x, dtype=float)
     log_scale = intercept[:, region] + slope[:, region] * x[None, :]
     if "season_scale" in posterior:
@@ -206,7 +228,7 @@ def days_per_deviation(idata) -> np.ndarray:
     posterior = dataset(idata).stack(sample=("chain", "draw"))
     intercept = posterior["intercept"].transpose("sample", "region").to_numpy()
     slope = posterior["slope"].transpose("sample", "region").to_numpy()
-    shape = posterior["shape"].to_numpy()[:, None]
+    shape = _common_shape(posterior)[:, None]
     median = SCALE * np.exp(intercept) * np.log(2.0) ** (1.0 / shape)
     return median * (np.exp(slope) - 1.0)
 
@@ -302,7 +324,7 @@ def median_curve(idata, regions: list[str], x: np.ndarray) -> pd.DataFrame:
     posterior = dataset(idata).stack(sample=("chain", "draw"))
     intercept = posterior["intercept"].transpose("sample", "region").to_numpy()[:, :, None]
     slope = posterior["slope"].transpose("sample", "region").to_numpy()[:, :, None]
-    shape = posterior["shape"].to_numpy()[:, None, None]
+    shape = _common_shape(posterior)[:, None, None]
     medians = SCALE * np.exp(intercept + slope * np.asarray(x, dtype=float)[None, None, :]) * np.log(2.0) ** (1 / shape)
     mean = medians.mean(axis=0)
     return pd.DataFrame(
@@ -312,3 +334,97 @@ def median_curve(idata, regions: list[str], x: np.ndarray) -> pd.DataFrame:
             "median": mean.ravel(),
         }
     )
+
+
+def residual_correlation(data: dict) -> float:
+    """The mean correlation between the residuals of different regions after one common slope on the index.
+
+    Only the records with an onset are used, since a censored time has no residual. The log time of each region is
+    standardised, regressed on the index with one slope through the origin, and the residuals of each pair of regions
+    are correlated over the seasons in which both have an onset, for the pairs with at least ten such seasons.
+
+    Args:
+        data: The output of :func:`prepare`.
+
+    Returns:
+        The mean correlation over the pairs of regions.
+
+    Raises:
+        ValueError: If no pair of regions has ten seasons in common.
+    """
+    keep = np.asarray(data["event"], dtype=bool)
+    frame = pd.DataFrame(
+        {
+            "region": np.asarray(data["region"])[keep],
+            "season": np.asarray(data["season"])[keep],
+            "x": np.asarray(data["x"], dtype=float)[keep],
+            "log_time": np.log(np.asarray(data["time"], dtype=float)[keep]),
+        }
+    )
+    frame["z"] = frame.groupby("region")["log_time"].transform(lambda values: (values - values.mean()) / values.std())
+    slope = float((frame["x"] * frame["z"]).sum() / (frame["x"] ** 2).sum())
+    frame["residual"] = frame["z"] - slope * frame["x"]
+    correlations = frame.pivot(index="season", columns="region", values="residual").corr(min_periods=10).to_numpy()
+    pairs = correlations[np.triu_indices_from(correlations, 1)]
+    if np.isnan(pairs).all():
+        raise ValueError("no pair of regions has ten seasons in common")
+    return float(np.nanmean(pairs))
+
+
+def implied_correlation(idata) -> np.ndarray:
+    """The correlation between the log onset times of two regions in one season that a shared season effect implies.
+
+    The log of a Weibull time has variance ``pi ** 2 / (6 * shape ** 2)``, and two regions of a season share the
+    variance ``season_scale ** 2`` of the season effect, so that their log times correlate at ``season_scale ** 2 /
+    (season_scale ** 2 + pi ** 2 / (6 * shape ** 2))`` once the index is taken out.
+
+    Args:
+        idata: A fit of :func:`onset_model` with ``shared_season``.
+
+    Returns:
+        The implied correlation for each posterior sample.
+
+    Raises:
+        ValueError: If the fit has no shared season effect.
+    """
+    posterior = dataset(idata).stack(sample=("chain", "draw"))
+    if "season_scale" not in posterior:
+        raise ValueError("the fit has no shared season effect")
+    shared = posterior["season_scale"].to_numpy() ** 2
+    own = np.pi**2 / (6.0 * _common_shape(posterior) ** 2)
+    return shared / (shared + own)
+
+
+def censored_counts(idata, data: dict, generator: np.random.Generator, draws: int = 1000) -> pd.DataFrame:
+    """The number of seasons without an onset in each region, observed and predicted, as a posterior predictive check.
+
+    Each record is simulated from the fitted model at its own index, and a simulated time beyond the window counts as a
+    season without an onset. A model that cannot reproduce how often the rains fail to start would put the probability
+    of a late onset in the wrong place, which the planting decision uses.
+
+    Args:
+        idata: A fit of :func:`onset_model` with one shape.
+        data: The output of :func:`prepare`, whose records the fit was made to.
+        generator: Source of the random draws.
+        draws: Number of simulated data sets.
+
+    Returns:
+        Rows with ``region``, ``observed``, and the ``lower``, ``median`` and ``upper`` of the simulated count: the 5%
+        quantile, the median and the 95% quantile over the simulated data sets.
+    """
+    simulated = predictive(idata, data["region"], data["x"], generator, draws) > WINDOW_DAYS
+    region = np.asarray(data["region"])
+    rows = []
+    for code, name in enumerate(data["regions"]):
+        counts = simulated[:, region == code].sum(axis=1)
+        low, middle, high = np.percentile(counts, [5, 50, 95])
+        rows.append(
+            {
+                "region": name,
+                "observed": int((~np.asarray(data["event"], dtype=bool)[region == code]).sum()),
+                "lower": float(low),
+                "median": float(middle),
+                "upper": float(high),
+            }
+        )
+    return pd.DataFrame(rows)
