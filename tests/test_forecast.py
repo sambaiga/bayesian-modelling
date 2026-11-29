@@ -120,3 +120,12 @@ def test_the_interval_the_pit_and_the_probability_are_consistent_with_the_draws(
     assert (
         inside == scores["pit"].between(0.05, 0.95)
     ).mean() > 0.9  # the PIT is the same information, up to the draws
+
+
+def test_a_stored_run_is_read_back_and_not_run_again(tmp_path):
+    frame = synthetic(seasons=5)
+    config = {"draws": 50, "tune": 50, "chains": 1}
+    first = forecast.cached_run(tmp_path, frame, {"Climatology": None}, 1, config)
+    assert (tmp_path / "scores.csv").exists()
+    again = forecast.cached_run(tmp_path, frame.assign(total=0.0), {"Climatology": None}, 1, config)  # data ignored
+    assert again[0]["crps"].to_numpy() == pytest.approx(first[0]["crps"].to_numpy(), abs=1e-9)

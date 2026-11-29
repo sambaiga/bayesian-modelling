@@ -8,6 +8,8 @@ a season in the lower tercile (Gneiting and Raftery, 2007), both as means over t
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import numpy as np
 import pandas as pd
 
@@ -136,4 +138,33 @@ def leave_one_season_out(
                     }
                 )
             )
-    return pd.concat(rows, ignore_index=True), pd.DataFrame(fits)
+    return pd.concat(rows, ignore_index=True), pd.DataFrame(fits).reindex(columns=["season", "method", "divergences"])
+
+
+def cached_run(
+    folder: Path,
+    frame: pd.DataFrame,
+    methods: dict[str, tuple[str, tuple[float, float]] | None],
+    seed: int = 0,
+    config: dict | None = None,
+) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """The output of :func:`leave_one_season_out`, read from a folder when it was run before and stored when not.
+
+    Args:
+        folder: Folder that holds ``scores.csv`` and ``fits.csv``.
+        frame: Rows with ``region``, ``season``, ``total`` and ``dmi``.
+        methods: Name of each method mapped to ``(pooling, prior)``, or to ``None`` for climatology.
+        seed: Seed of the samplers and of the predictive draws.
+        config: ``draws``, ``tune`` and ``chains`` of the sampler.
+
+    Returns:
+        The scores and the fits, as in :func:`leave_one_season_out`.
+    """
+    scores_path, fits_path = folder / "scores.csv", folder / "fits.csv"
+    if scores_path.exists() and fits_path.exists():
+        return pd.read_csv(scores_path), pd.read_csv(fits_path)
+    scores, fits = leave_one_season_out(frame, methods, seed, config)
+    folder.mkdir(parents=True, exist_ok=True)
+    scores.to_csv(scores_path, index=False)
+    fits.to_csv(fits_path, index=False)
+    return scores, fits
