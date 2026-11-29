@@ -123,7 +123,9 @@ def weibull_remaining_life(alpha: np.ndarray | float, beta: np.ndarray | float, 
     return beta * np.exp(log_tail) - age
 
 
-def weibull_model(table: pd.DataFrame, scale: float = CYCLE_SCALE) -> pm.Model:
+def weibull_model(
+    table: pd.DataFrame, scale: float = CYCLE_SCALE, shape_prior: tuple[float, float] = (2.0, 0.5)
+) -> pm.Model:
     """Weibull model of end of life with one record per cell, a chemistry effect on the scale and censoring.
 
     The lifetime of a cell of chemistry ``c`` is Weibull with a shape ``alpha`` shared by the chemistries and a scale
@@ -135,20 +137,25 @@ def weibull_model(table: pd.DataFrame, scale: float = CYCLE_SCALE) -> pm.Model:
     Args:
         table: The output of :func:`truncate`, with ``CellType``, ``time`` and ``event``, and exactly two chemistries.
         scale: Number of cycles in one unit of the model, which keeps the parameters near one.
+        shape_prior: Median and log standard deviation of the log-normal prior of the shape, ``(2, 0.5)`` by default;
+            a prior from earlier batches goes here, and it decides the answer when no cell has failed.
 
     Returns:
         The PyMC model, with the records attached.
 
     Raises:
-        ValueError: If there are not exactly two chemistries.
+        ValueError: If there are not exactly two chemistries or the median or the spread of the shape prior is not
+            positive.
     """
     chemistry_index, chemistries = pd.factorize(table["CellType"])
     if len(chemistries) != 2:
         raise ValueError("the model compares exactly two chemistries")
+    if shape_prior[0] <= 0 or shape_prior[1] <= 0:
+        raise ValueError("the median and the spread of the shape prior must be positive")
     time = table["time"].to_numpy(float) / scale
     upper = np.where(table["event"].to_numpy(bool), np.inf, time)  # a record at its upper bound is censored
     with pm.Model(coords={"chemistry": chemistries, "cell": table["cell"].to_numpy()}) as model:
-        alpha = pm.LogNormal("alpha", np.log(2.0), 0.5)
+        alpha = pm.LogNormal("alpha", np.log(shape_prior[0]), shape_prior[1])
         mu = pm.Normal("mu", np.log(0.8), 0.7)
         delta = pm.Normal("delta", 0.0, 0.5)
         beta_chem = pm.Deterministic("beta_chem", pm.math.exp(mu + (np.arange(2) - 0.5) * delta), dims="chemistry")
@@ -232,7 +239,9 @@ def interval_and_pinball(draws: np.ndarray, actual: float, level: float = 0.9, t
     }
 
 
-def weibull_prior_lifetimes(draws: int, generator: np.random.Generator) -> np.ndarray:
+def weibull_prior_lifetimes(
+    draws: int, generator: np.random.Generator, shape_prior: tuple[float, float] = (2.0, 0.5)
+) -> np.ndarray:
     """Lifetimes in cycles that the priors of :func:`weibull_model` imply, before any cell is seen.
 
     A prior predictive check draws the parameters from their priors, then a lifetime from the Weibull distribution that
@@ -241,11 +250,12 @@ def weibull_prior_lifetimes(draws: int, generator: np.random.Generator) -> np.nd
     Args:
         draws: Number of lifetimes.
         generator: Source of the random draws.
+        shape_prior: Median and log standard deviation of the prior of the shape, as in :func:`weibull_model`.
 
     Returns:
         The lifetimes in cycles.
     """
-    alpha = generator.lognormal(np.log(2.0), 0.5, draws)
+    alpha = generator.lognormal(np.log(shape_prior[0]), shape_prior[1], draws)
     mu = generator.normal(np.log(0.8), 0.7, draws)
     delta = generator.normal(0.0, 0.5, draws)
     chemistry = generator.integers(0, 2, draws)

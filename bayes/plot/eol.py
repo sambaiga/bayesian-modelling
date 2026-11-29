@@ -217,7 +217,7 @@ def paths(  # noqa: ANN201
 
 
 def intervals(  # noqa: ANN201
-    scores: pd.DataFrame, stop: float, colours: dict[str, str], upto: float = 2000.0
+    scores: pd.DataFrame, stop: float, colours: dict[str, str], upto: float = 2000.0, width: int = 440
 ):
     """The 90% interval and median predicted for each running cell, against the end of life that it reached.
 
@@ -228,6 +228,7 @@ def intervals(  # noqa: ANN201
         stop: The cycle at which the test stopped.
         colours: Colour of each chemistry.
         upto: Highest cycle drawn.
+        width: Width of the figure in pixels, 330 when three are shown side by side.
 
     Returns:
         The figure.
@@ -245,11 +246,18 @@ def intervals(  # noqa: ANN201
         + scale_x_continuous(limits=[stop - 60, upto], breaks=[500, 1000, 1500, 2000])
         + labs(x="Cycle", y="")
         + site_theme()
-        + canvas(440, 300)
+        + canvas(width, 300)
     )
 
 
-def accuracy(summary: pd.DataFrame, value: str, ylabel: str, methods: dict[str, str], reference: float | None = None):  # noqa: ANN201
+def accuracy(  # noqa: ANN201
+    summary: pd.DataFrame,
+    value: str,
+    ylabel: str,
+    methods: dict[str, str],
+    reference: float | None = None,
+    linetypes: dict[str, str] | None = None,
+):
     """One measure of the predictions of each method against the cycle at which the test stopped.
 
     Args:
@@ -258,6 +266,7 @@ def accuracy(summary: pd.DataFrame, value: str, ylabel: str, methods: dict[str, 
         ylabel: Label of the vertical axis.
         methods: Colour of each method; the first is drawn solid and the others dashed.
         reference: A level to mark with a dotted line, such as the nominal coverage.
+        linetypes: Line type of each method; by default the first is solid and the others dashed.
 
     Returns:
         The figure, with its key in one row below the axis.
@@ -271,10 +280,110 @@ def accuracy(summary: pd.DataFrame, value: str, ylabel: str, methods: dict[str, 
         + geom_line(size=1.2)
         + geom_point(size=2.6)
         + scale_color_manual(values=methods)
-        + scale_linetype_manual(values={name: "solid" if index == 0 else "dashed" for index, name in enumerate(names)})
+        + scale_linetype_manual(
+            values=linetypes or {name: "solid" if index == 0 else "dashed" for index, name in enumerate(names)}
+        )
         + scale_x_continuous(breaks=sorted(summary["stop"].unique()))
         + labs(x="Cycle at which the test stops", y=ylabel)
         + site_theme()
         + theme(legend_position="bottom", legend_title=element_blank(), axis_title_y=element_text(size=10))
         + canvas(330, 300)
+    )
+
+
+def censoring_bias(study: pd.DataFrame, methods: dict[str, str], names: dict[str, str]):  # noqa: ANN201
+    """Median estimate of the B10 life by each way of using the running cells, against the stop, and the true value.
+
+    Args:
+        study: The output of :func:`bayes.censoring.bias_study`, with ``stop``, ``method``, ``median`` and ``truth``.
+        methods: Colour of each method name of the study; the first is drawn solid and the others dashed.
+        names: Label of each method name of the study.
+
+    Returns:
+        The figure, with its key in one row below the axis; the dotted line is the true life.
+    """
+    rows = study.assign(label=study["method"].map(names))
+    colours = {names[key]: colour for key, colour in methods.items()}
+    truth = float(study["truth"].iloc[0])
+    return (
+        ggplot(rows, aes("stop", "median", color="label", linetype="label"))
+        + geom_hline(yintercept=truth, color=INK, linetype="dotted", size=0.6)
+        + geom_line(size=1.2)
+        + geom_point(size=2.6)
+        + scale_color_manual(values=colours)
+        + scale_linetype_manual(
+            values={names[key]: "solid" if index == 0 else "dashed" for index, key in enumerate(methods)}
+        )
+        + scale_x_continuous(breaks=sorted(study["stop"].unique()))
+        + labs(x="Cycle at which the test stops", y="Estimated B10 life (cycles)")
+        + site_theme()
+        + theme(legend_position="bottom", legend_title=element_blank(), axis_title_y=element_text(size=10))
+        + canvas(440, 300)
+    )
+
+
+def knee(ratios: pd.DataFrame, table: pd.DataFrame, colours: dict[str, str]):  # noqa: ANN201
+    """Slope of the loss near the end of life divided by its slope at the stop, one point for each running cell.
+
+    A point to the right of the dotted line at 1 is a cell that declined faster near its end of life than when the test
+    stopped, which is the knee that no early measurement shows.
+
+    Args:
+        ratios: The output of :func:`bayes.baseline.slope_ratio`, with ``cell`` and ``ratio``.
+        table: Rows with ``cell``, ``CellType`` and ``eol``.
+        colours: Colour of each chemistry.
+
+    Returns:
+        The figure.
+    """
+    rows = ratios.merge(table[["cell", "CellType", "eol"]], on="cell")
+    order = _order(rows, colours)
+    return (
+        ggplot(rows)
+        + geom_vline(xintercept=1.0, color=SLATE, linetype="dotted", size=0.6)
+        + geom_point(aes("ratio", "cell", color="CellType"), size=3.4)
+        + scale_color_manual(values=colours)
+        + scale_y_discrete(limits=order[::-1])
+        + scale_x_continuous(limits=[0, max(4.0, float(rows["ratio"].max()) * 1.1)])
+        + labs(x="Slope near the end of life divided by slope at the stop", y="")
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def prior_rating(rows: pd.DataFrame, observed: dict[str, float], colours: dict[str, str], upto: float = 3000.0):  # noqa: ANN201
+    """Median and 90% interval of the B10 life of each chemistry under each prior of the Weibull shape.
+
+    A diamond is the 10% quantile of the lives that the cells of the chemistry reached. An interval that runs past
+    ``upto`` is cut there.
+
+    Args:
+        rows: Rows with ``prior`` (a label), ``chemistry``, ``lower``, ``median`` and ``upper``.
+        observed: The 10% quantile of the observed lives of each chemistry.
+        colours: Colour of each chemistry.
+        upto: Highest cycle drawn.
+
+    Returns:
+        The figure.
+    """
+    data = rows.assign(upper=rows["upper"].clip(upper=upto), median=rows["median"].clip(upper=upto))
+    data["y"] = data["prior"] + " · " + data["chemistry"]
+    marks = pd.DataFrame(
+        {
+            "y": [f"{p} · {c}" for p in rows["prior"].unique() for c in observed],
+            "x": list(observed.values()) * rows["prior"].nunique(),
+        }
+    )
+    order = [f"{p} · {c}" for p in rows["prior"].unique() for c in colours]
+    return (
+        ggplot(data)
+        + geom_segment(aes(x="lower", xend="upper", y="y", yend="y", color="chemistry"), size=2.2, alpha=0.45)
+        + geom_point(aes("median", "y", color="chemistry"), size=3.0)
+        + geom_point(aes("x", "y"), data=marks, color=INK, shape=23, fill="white", size=3.2, stroke=1.0)
+        + scale_color_manual(values=colours)
+        + scale_y_discrete(limits=order[::-1])
+        + scale_x_continuous(limits=[0, upto], breaks=[0, 1000, 2000, 3000])
+        + labs(x="B10 life (cycles)", y="")
+        + site_theme()
+        + canvas(440, 300)
     )

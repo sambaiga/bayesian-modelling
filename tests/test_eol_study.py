@@ -105,3 +105,94 @@ def test_run_scores_both_methods_at_every_stop_and_reports_what_the_path_dropped
             assert set(scores[(scores["stop"] == stop) & (scores["method"] == method)]["cell"]) == running
         assert set(dropped[dropped["stop"] == stop]["cell"]) == running
     assert scores["covered"].isin([0.0, 1.0]).all()
+
+
+def test_run_scores_the_proven_life_and_the_line_when_the_full_record_is_given(tmp_path):
+    frame = cells()
+    table = survival.end_of_life(frame)
+    stop = float(table["eol"].median())
+    scores, dropped = eol_study.run(frame, table, (stop,), tmp_path, TINY, full=frame)
+    assert set(scores["method"]) == {"Weibull", "Path", "Line", "Proven"}
+    proven = scores[scores["method"] == "Proven"]
+    assert (proven["median"] == stop).all() and (proven["error"] < 0).all()  # the stop lies below every running life
+    expected = 0.1 * (proven["eol"] - stop)  # a rating below the life costs tau for each cycle held back
+    assert proven["pinball"].to_numpy() == pytest.approx(expected.to_numpy())
+    assert set(dropped["method"]) == {"Path", "Line"}
+
+
+def test_weibull_b10_matches_the_closed_form_of_each_posterior_draw(tmp_path):
+    table = survival.end_of_life(cells())
+    stop = float(table["eol"].median())
+    idata = eol_study.weibull_fit(table, stop, tmp_path, TINY)
+    b10 = eol_study.weibull_b10(idata)
+    alpha = idata.posterior["alpha"].stack(s=("chain", "draw")).to_numpy()
+    beta = idata.posterior["beta_chem"].stack(s=("chain", "draw")).sel(chemistry="A").to_numpy() * 1000.0
+    assert set(b10.columns) == {"A", "B"} and len(b10) == alpha.size
+    assert b10["A"].to_numpy() == pytest.approx(beta * (-np.log(0.9)) ** (1 / alpha))
+
+
+def test_a_tight_shape_prior_is_stored_under_its_own_name_and_narrows_the_prior_lifetimes(tmp_path):
+    table = survival.end_of_life(cells())
+    stop = float(table["eol"].min()) - 1.0  # no failure seen: the prior decides the shape
+    eol_study.weibull_fit(table, stop, tmp_path, TINY, shape_prior=(4.0, 0.1))
+    assert (tmp_path / f"weibull-{int(stop)}-shape4-0.1.nc").exists()
+    wide = survival.weibull_prior_lifetimes(20000, np.random.default_rng(0), (2.0, 0.5))
+    tight = survival.weibull_prior_lifetimes(20000, np.random.default_rng(0), (4.0, 0.1))
+    assert np.subtract(*np.quantile(tight, [0.95, 0.05])) < np.subtract(*np.quantile(wide, [0.95, 0.05]))
+    with pytest.raises(ValueError, match="shape prior"):
+        survival.weibull_model(survival.truncate(table, stop), shape_prior=(0.0, 0.5))
+
+
+def scores_of(values: dict[tuple[float, str], list[float]]) -> pd.DataFrame:
+    rows = [
+        {"cell": f"c{i}", "stop": stop, "method": method, "error": 1.0, "covered": 1.0, "interval": 1.0, "pinball": v}
+        for (stop, method), vs in values.items()
+        for i, v in enumerate(vs)
+    ]
+    return pd.DataFrame(rows)
+
+
+def test_summarise_adds_the_total_loss_over_the_running_cells_so_that_stops_can_be_compared():
+    summary = eol_study.summarise(scores_of({(500.0, "A"): [10.0, 30.0], (600.0, "A"): [20.0]}))
+    at = summary.set_index("stop")
+    assert at.loc[500.0, "pinball"] == 20.0 and at.loc[500.0, "total"] == 40.0 and at.loc[600.0, "total"] == 20.0
+
+
+def test_skill_is_the_share_of_the_reference_loss_that_a_method_removes():
+    summary = eol_study.summarise(
+        scores_of(
+            {
+                (500.0, "Proven"): [20.0],
+                (500.0, "Line"): [10.0],
+                (500.0, "Path"): [40.0],
+                (600.0, "Proven"): [8.0],
+                (600.0, "Line"): [8.0],
+            }
+        )
+    )
+    out = eol_study.skill(summary).set_index(["stop", "method"])["skill"]
+    assert out[(500.0, "Line")] == pytest.approx(0.5) and out[(500.0, "Path")] == pytest.approx(-1.0)
+    assert out[(600.0, "Line")] == 0.0 and ("Proven" not in out.index.get_level_values("method"))
+
+
+def test_skill_needs_the_reference_at_every_stop_with_a_loss_above_zero():
+    summary = eol_study.summarise(scores_of({(500.0, "Line"): [10.0]}))
+    with pytest.raises(ValueError, match="reference"):
+        eol_study.skill(summary)
+    zero = eol_study.summarise(scores_of({(500.0, "Proven"): [0.0], (500.0, "Line"): [1.0]}))
+    with pytest.raises(ValueError, match="reference"):
+        eol_study.skill(zero)
+
+
+def test_observed_quantile_is_the_linear_quantile_of_each_chemistry():
+    table = pd.DataFrame({"CellType": ["A"] * 3 + ["B"] * 2, "eol": [500.0, 600.0, 700.0, 900.0, 1000.0]})
+    assert eol_study.observed_quantile(table, 0.5) == {"A": 600.0, "B": 950.0}
+    assert eol_study.observed_quantile(table, 0.1)["A"] == pytest.approx(520.0)
+
+
+def test_quote_under_priors_has_a_row_for_each_stop_prior_and_chemistry_and_ordered_intervals(tmp_path):
+    table = survival.end_of_life(cells())
+    stop = float(table["eol"].median())
+    out = eol_study.quote_under_priors(table, (stop,), {"Wide": (1.5, 1.0), "Tight": (4.0, 0.1)}, tmp_path, TINY)
+    assert len(out) == 4 and set(out["prior"]) == {"Wide", "Tight"} and set(out["chemistry"]) == {"A", "B"}
+    assert ((out["lower"] <= out["median"]) & (out["median"] <= out["upper"])).all() and (out["lower"] > 0).all()

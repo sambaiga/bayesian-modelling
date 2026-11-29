@@ -169,3 +169,56 @@ def test_paths_draw_a_dashed_future_only_for_cells_that_are_still_running():
     assert "<svg" in inline_svg(none_running)
     layers = none_running.as_dict()["layers"]
     assert not [layer for layer in layers if layer["geom"] == "line" and layer.get("linetype") == "dashed"]
+
+
+def test_censoring_bias_draws_one_line_for_each_method_with_the_truth_marked():
+    study = pd.DataFrame(
+        {
+            "stop": [500.0, 600.0] * 3,
+            "method": ["drop"] * 2 + ["stop_as_failure"] * 2 + ["censored"] * 2,
+            "median": [330.0, 380.0, 430.0, 500.0, 400.0, 450.0],
+            "truth": 456.0,
+        }
+    )
+    methods = {"censored": "#0369A1", "drop": "#64748B", "stop_as_failure": "#E26029"}
+    names = {"censored": "Censored fit", "drop": "Running cells dropped", "stop_as_failure": "Stop as failure"}
+    figure = eol.censoring_bias(study, methods, names)
+    spec = figure.as_dict()
+    hline = [layer for layer in spec["layers"] if layer["geom"] == "hline"][0]
+    assert hline["yintercept"] == 456.0
+    assert {"Censored fit", "Stop as failure"} <= set(spec["data"]["label"])
+    assert "<svg" in inline_svg(figure)
+
+
+def test_knee_orders_the_cells_by_chemistry_and_marks_one():
+    ratios = pd.DataFrame({"cell": ["A_1", "B_1"], "early": [0.02, 0.02], "late": [0.05, 0.01], "ratio": [2.5, 0.5]})
+    tab = pd.DataFrame({"cell": ["A_1", "B_1"], "CellType": ["A", "B"], "eol": [600.0, 900.0]})
+    figure = eol.knee(ratios, tab, COLOURS)
+    spec = figure.as_dict()
+    assert [layer for layer in spec["layers"] if layer["geom"] == "vline"][0]["xintercept"] == 1.0
+    limits = [scale for scale in spec["scales"] if scale.get("aesthetic") == "y"][0]["limits"]
+    assert limits == ["B_1", "A_1"] and "<svg" in inline_svg(figure)
+
+
+def test_prior_rating_cuts_a_long_interval_and_marks_the_observed_quantile():
+    rows = pd.DataFrame(
+        {
+            "prior": ["Tight", "Tight", "Wide", "Wide"],
+            "chemistry": ["A", "B", "A", "B"],
+            "lower": [400.0, 500.0, 100.0, 120.0],
+            "median": [600.0, 700.0, 900.0, 1000.0],
+            "upper": [800.0, 900.0, 9000.0, 9500.0],
+        }
+    )
+    figure = eol.prior_rating(rows, {"A": 530.0, "B": 660.0}, COLOURS)
+    assert max(figure.as_dict()["data"]["upper"]) == 3000.0  # the long interval stops at the edge
+    assert "<svg" in inline_svg(figure)
+
+
+def test_accuracy_takes_the_line_type_of_each_method_when_given():
+    summary = pd.DataFrame({"stop": [500.0, 600.0] * 2, "method": ["A"] * 2 + ["B"] * 2, "value": [1.0, 2.0, 2.0, 3.0]})
+    figure = eol.accuracy(
+        summary, "value", "Value", {"A": "#0369A1", "B": "#64748B"}, linetypes={"A": "solid", "B": "dotted"}
+    )
+    scale = [s for s in figure.as_dict()["scales"] if s.get("aesthetic") == "linetype"][0]
+    assert scale["values"] == ["solid", "dotted"]
