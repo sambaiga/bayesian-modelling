@@ -179,9 +179,10 @@ def test_a_fit_is_stored_and_read_back_without_sampling_again(fitted, frame, sca
     assert np.allclose(again.posterior["phi"].to_numpy(), idata.posterior["phi"].to_numpy())
 
 
-def test_convergence_reports_the_four_diagnostics(fitted):
+def test_convergence_reports_the_five_diagnostics(fitted):
     report = hier.convergence(fitted[1])
-    assert set(report) == {"divergences", "r_hat", "ess_bulk", "ess_tail"} and report["r_hat"] > 0
+    assert set(report) == {"divergences", "r_hat", "ess_bulk", "ess_tail", "bfmi_min"} and report["r_hat"] > 0
+    assert 0.0 < report["bfmi_min"] < 5.0
 
 
 def test_predictions_have_one_row_per_draw_and_stay_inside_the_state_of_health_range(fitted, frame, scaler):

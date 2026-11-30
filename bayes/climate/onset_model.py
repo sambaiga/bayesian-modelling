@@ -143,6 +143,10 @@ def onset_model(
     upper = np.where(np.asarray(data["event"], dtype=bool), np.inf, time)  # a record at its upper bound is censored
     coords = {"region": data["regions"], "obs": np.arange(region.size), "season": data["seasons"]}
     with pm.Model(coords=coords) as model:
+        region_index = pm.Data("region_index", region, dims="obs")
+        index = pm.Data("index", np.asarray(data["x"], dtype=float), dims="obs")
+        season_index = pm.Data("season_index", np.asarray(data["season"]), dims="obs")
+        upper_bound = pm.Data("upper_bound", upper, dims="obs")
         if region_shape:
             shape_level = pm.Normal("shape_level", np.log(2.5), 0.3)
             shape_spread = pm.HalfNormal("shape_spread", 0.3)
@@ -164,16 +168,16 @@ def onset_model(
             slope = pm.Deterministic("slope", common + pm.math.zeros(len(data["regions"])), dims="region")
         else:
             slope = pm.Normal("slope", *prior, dims="region")
-        log_scale = intercept[region] + slope[region] * np.asarray(data["x"])
+        log_scale = intercept[region_index] + slope[region_index] * index
         if shared_season:
             season_scale = pm.HalfNormal("season_scale", 0.3)
             season_offset = pm.Normal("season_offset", 0.0, 1.0, dims="season")
-            log_scale = log_scale + season_scale * season_offset[np.asarray(data["season"])]
+            log_scale = log_scale + season_scale * season_offset[season_index]
         pm.Censored(
             "time",
-            pm.Weibull.dist(alpha=shape[region] if region_shape else shape, beta=pm.math.exp(log_scale)),
+            pm.Weibull.dist(alpha=shape[region_index] if region_shape else shape, beta=pm.math.exp(log_scale)),
             lower=None,
-            upper=upper,
+            upper=upper_bound,
             observed=time,
             dims="obs",
         )

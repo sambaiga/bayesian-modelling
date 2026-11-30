@@ -166,8 +166,9 @@ def sample(
             target_accept=target_accept,
             random_seed=seed,
             progressbar=False,
-            idata_kwargs={"log_likelihood": log_likelihood},
         )
+        if log_likelihood:
+            idata = pm.compute_log_likelihood(idata, model=model, progressbar=False)
     idata.to_netcdf(path)
     return idata
 
@@ -179,7 +180,9 @@ def convergence(idata: az.InferenceData) -> dict[str, float]:
         idata: Inference data of a fitted model.
 
     Returns:
-        Divergences, maximum R-hat and minimum bulk and tail effective sample sizes.
+        Divergences, maximum R-hat, minimum bulk and tail effective sample sizes and the smallest energy fraction of
+        missing information (E-BFMI) of the chains, where a value below about 0.3 signals a posterior whose tails the
+        sampler explores badly.
     """
     table = az.summary(idata, kind="diagnostics")
     return {
@@ -187,6 +190,7 @@ def convergence(idata: az.InferenceData) -> dict[str, float]:
         "r_hat": float(table["r_hat"].max()),
         "ess_bulk": float(table["ess_bulk"].min()),
         "ess_tail": float(table["ess_tail"].min()),
+        "bfmi_min": float(az.bfmi(idata)["energy"].min()),
     }
 
 
