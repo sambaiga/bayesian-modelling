@@ -13,6 +13,7 @@ from typing import Any
 import arviz as az
 import numpy as np
 import pandas as pd
+from scipy.stats import rankdata
 import xarray as xr
 
 
@@ -76,4 +77,38 @@ def compare_loo(fits: dict[str, Any]) -> pd.DataFrame:
     table = pd.DataFrame(az.compare(fits, **digits))
     return pd.DataFrame(
         {"elpd_loo": table["elpd"], "p_loo": table["p"], "elpd_diff": table["elpd_diff"].abs(), "dse": table["dse"]}
+    )
+
+
+def rank_histogram(draws: np.ndarray, bins: int = 20) -> pd.DataFrame:
+    """Histogram of the ranks of the draws of each chain, the rank plot of Vehtari et al. (2021).
+
+    The draws of all chains are ranked together. When the chains sample the same distribution, the ranks of each chain
+    are uniform, so every bin holds about the same count; a chain that is stuck or drifting piles up in some bins.
+
+    Args:
+        draws: Array of shape (chains, draws) of one parameter.
+        bins: Number of equal bins of the ranks.
+
+    Returns:
+        One row for each chain and bin with ``chain`` (from 1), ``bin`` (from 0), ``count`` and ``expected``, the count
+        under uniform ranks.
+
+    Raises:
+        ValueError: If ``draws`` is not two-dimensional or ``bins`` is not positive.
+    """
+    values = np.asarray(draws, dtype=float)
+    if values.ndim != 2 or bins <= 0:
+        raise ValueError("draws must have shape (chains, draws) and bins must be positive")
+    chains, length = values.shape
+    ranks = rankdata(values.ravel(), method="average").reshape(chains, length)
+    edges = np.linspace(0.5, chains * length + 0.5, bins + 1)
+    counts = np.stack([np.histogram(chain, bins=edges)[0] for chain in ranks])
+    return pd.DataFrame(
+        {
+            "chain": np.repeat(np.arange(1, chains + 1), bins),
+            "bin": np.tile(np.arange(bins), chains),
+            "count": counts.ravel(),
+            "expected": length / bins,
+        }
     )

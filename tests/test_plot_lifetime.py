@@ -1,6 +1,8 @@
 import numpy as np
 import pandas as pd
+import pytest
 
+from bayes import inference
 from bayes.plot import lifetime
 from bayes.plot.inline import inline_svg
 
@@ -43,7 +45,57 @@ def test_survival_curves_labels_each_prior_at_the_end_of_its_curve():
     assert {"Engineer", "Sceptic"} <= labels_of(lifetime.survival_curves(frame, horizon=3.0, subject="Engineer"))
 
 
-def test_sensitivity_has_two_panels_and_one_row_for_each_prior():
-    table = pd.DataFrame({"prior": ["a", "b", "c"], "cost": [10.0, 20.0, 40.0], "probability": [0.1, 0.4, 0.9]})
-    figure = lifetime.sensitivity(table, price=20.0)
-    assert "<svg" in inline_svg(figure)
+def test_pilot_record_marks_the_failure_and_rejects_a_failure_outside_the_pilot():
+    figure = lifetime.pilot_record(12, 91, [40])
+    assert {"Failure, day 40", "End of pilot, day 91"} <= labels_of(figure)
+    with pytest.raises(ValueError):
+        lifetime.pilot_record(12, 91, [120])
+
+
+def test_prior_densities_labels_each_prior_with_its_weight():
+    figure = lifetime.prior_densities(
+        {"Engineer": (4.0, 40.0), "Weak": (1.0, 1.0)}, "Engineer", np.linspace(0.01, 0.8, 50)
+    )
+    assert {"Engineer (40)", "Weak (1)"} <= labels_of(figure)
+
+
+def test_interval_contrast_prints_each_interval():
+    rows = pd.DataFrame({"method": ["Exact", "Engineer"], "low": [0.6, 4.6], "mid": [2.9, 9.0], "high": [56.0, 22.0]})
+    assert {"0.6 to 56", "4.6 to 22"} <= labels_of(lifetime.interval_contrast(rows, "Engineer"))
+
+
+def test_rank_plot_draws_one_band_and_a_line_for_each_chain():
+    table = inference.rank_histogram(np.random.default_rng(0).normal(size=(4, 400)), 10)
+    spec = lifetime.rank_plot(table).as_dict()
+    assert [layer["geom"] for layer in spec["layers"]].count("ribbon") == 1 and "<svg" in inline_svg(
+        lifetime.rank_plot(table)
+    )
+
+
+def test_sampler_agreement_labels_both_the_draws_and_the_exact_density():
+    draws = np.random.default_rng(0).gamma(5.0, 1 / 50.0, 4000)
+    assert {"Exact posterior", "Draws of the sampler"} <= labels_of(lifetime.sampler_agreement(draws, 5.0, 50.0))
+
+
+def test_repair_dots_counts_the_dots_above_the_price_and_marks_the_expected_cost():
+    cost = np.linspace(5.0, 45.0, 100)
+    labels = labels_of(lifetime.repair_dots(cost, price=20.0))
+    assert "62 of 100 above the price" in labels and any(text.startswith("Expected") for text in labels)
+
+
+def test_mean_life_ridges_prints_the_share_beyond_the_reference_for_each_prior():
+    life = np.linspace(0.3, 30.0, 40)
+    curves = pd.concat(
+        [
+            pd.DataFrame({"life": life, "density": np.exp(-life / s) / s, "prior": n})
+            for n, s in (("A", 3.0), ("B", 9.0))
+        ]
+    )
+    figure = lifetime.mean_life_ridges(curves, "B", 9.0, "Break-even 9 years", {"A": 0.05, "B": 0.5})
+    assert {"5% pays off", "50% pays off", "Break-even 9 years"} <= labels_of(figure)
+
+
+def test_evidence_split_prints_the_share_of_the_pilot_for_each_prior():
+    rows = pd.DataFrame({"prior": ["Weak", "Engineer"], "weight": [1.0, 40.0]})
+    labels = labels_of(lifetime.evidence_split(rows, 2.85))
+    assert {"74%", "7%", "Weight of the prior", "Weight of the pilot"} <= labels

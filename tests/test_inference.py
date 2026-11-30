@@ -54,3 +54,23 @@ def test_compare_loo_is_not_rounded():
     assert table.loc[best, "elpd_loo"] == pytest.approx(totals[best], abs=1e-5)  # six decimals, not rounded
     other = min(totals, key=totals.get)
     assert table.loc[other, "elpd_diff"] == pytest.approx(totals[best] - totals[other], abs=1e-5)
+
+
+def test_rank_histogram_is_flat_for_chains_from_one_distribution():
+    draws = np.random.default_rng(1).normal(size=(4, 2000))
+    table = inference.rank_histogram(draws, bins=10)
+    assert len(table) == 40 and table["count"].sum() == 8000
+    assert (table["count"] - table["expected"]).abs().max() < 0.2 * table["expected"].iloc[0]
+
+
+def test_rank_histogram_piles_a_shifted_chain_into_one_end():
+    draws = np.random.default_rng(2).normal(size=(4, 1000))
+    draws[0] += 5.0
+    table = inference.rank_histogram(draws, bins=10)
+    first = table[table["chain"] == 1].set_index("bin")["count"]
+    assert first.iloc[-1] > 3 * first.iloc[0]
+
+
+def test_rank_histogram_rejects_a_flat_array():
+    with pytest.raises(ValueError):
+        inference.rank_histogram(np.arange(5.0))
