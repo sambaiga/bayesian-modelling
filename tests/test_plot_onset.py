@@ -106,3 +106,14 @@ def test_censoring_check_has_a_panel_for_each_region_with_bars_and_an_orange_mar
     assert list(orange[0]["data"]["count"]) == [2, 0]
     assert all(value < 0 for value in orange[0]["data"]["probability"])  # just below the axis, inside the panel
     assert "<svg" in inline_svg(figure)
+
+
+def test_relation_draws_the_points_alone_before_a_model_is_fitted_and_adds_the_line_when_it_is_given():
+    points = table().assign(dmi=lambda frame: frame["season"] / 10 - 1.0)
+    points["onset"] = points["onset"].fillna(float(onset.WINDOW))
+    alone = onset.relation(points).as_dict()
+    line = pd.DataFrame({"region": ["Early", "Late"] * 2, "dmi": [-1.0, -1.0, 1.0, 1.0], "median": 40.0})
+    fitted = onset.relation(points, line).as_dict()
+    assert not [layer for layer in alone["layers"] if layer["geom"] == "line"]
+    assert len([layer for layer in fitted["layers"] if layer["geom"] == "line"]) == 1
+    assert "<svg" in inline_svg(onset.relation(points))

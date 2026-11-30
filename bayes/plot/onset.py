@@ -104,13 +104,14 @@ def onsets(table: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def relation(points: pd.DataFrame, line: pd.DataFrame):  # noqa: ANN201
+def relation(points: pd.DataFrame, line: pd.DataFrame | None = None):  # noqa: ANN201
     """The onset day of each season against the dipole index, one panel for each region, with the fitted median onset.
 
     Args:
         points: Rows with ``region``, ``dmi``, ``onset`` (the day, 1 November being day 1, and the end of the window
             for a censored season) and ``event``.
-        line: Rows with ``region``, ``dmi`` and ``median`` of the fitted median onset day.
+        line: Rows with ``region``, ``dmi`` and ``median`` of the fitted median onset day, or ``None`` to draw the
+            points alone, before a model is fitted.
 
     Returns:
         The figure.
@@ -124,9 +125,10 @@ def relation(points: pd.DataFrame, line: pd.DataFrame):  # noqa: ANN201
     )
     if len(missed):
         plot += geom_point(aes("dmi", "onset"), data=missed, color=ORANGE, shape=21, fill="white", size=1.8, stroke=0.9)
+    if line is not None:
+        plot += geom_line(aes("dmi", "median"), data=line, color=BLUE, size=1.3)
     return (
         plot
-        + geom_line(aes("dmi", "median"), data=line, color=BLUE, size=1.3)
         + facet_wrap("region", ncol=columns(3, 2))
         + scale_y_continuous(limits=[0, WINDOW + 4.0], breaks=[1, 30, 60, 92])
         + labs(x="Dipole index", y="Onset day (1 = 1 Nov)")
