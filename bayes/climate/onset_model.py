@@ -79,6 +79,39 @@ def prepare(train: pd.DataFrame, test: pd.DataFrame | None = None) -> dict[str, 
     return out
 
 
+def confirmed_pairs(frame: pd.DataFrame, region: str | None = None) -> tuple[np.ndarray, np.ndarray]:
+    """The standardised index and the log onset day of the confirmed onsets, each centred within its region.
+
+    The index is standardised with the mean and standard deviation of the seasons, as :func:`prepare` does, and then
+    both columns are centred within each region, which removes the level of the region and leaves the slope of a line
+    through the origin, in log days for one standard deviation of the index. Seasons without an onset are left out,
+    which is the shortcut that the censored model improves on.
+
+    Args:
+        frame: Rows with ``region``, ``season``, ``time``, ``event`` and ``dmi``, one for each region and season.
+        region: Keep one region, or ``None`` for all.
+
+    Returns:
+        The centred index and the centred log onset day of the rows with an onset.
+
+    Raises:
+        ValueError: If the region is not in the frame or has no confirmed onset.
+    """
+    per_season = frame.drop_duplicates("season")["dmi"].to_numpy(float)
+    rows = frame.assign(
+        x=standardise(frame["dmi"].to_numpy(float), per_season), y=np.log(frame["time"].to_numpy(float))
+    )
+    rows = rows[rows["event"]]
+    if region is not None:
+        if region not in set(frame["region"]):
+            raise ValueError(f"region {region} is not in the frame")
+        rows = rows[rows["region"] == region]
+    if rows.empty:
+        raise ValueError("no confirmed onset to use")
+    centred = rows[["x", "y"]] - rows.groupby("region")[["x", "y"]].transform("mean")
+    return centred["x"].to_numpy(), centred["y"].to_numpy()
+
+
 def onset_model(
     data: dict,
     pooling: str = "partial",

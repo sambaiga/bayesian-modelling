@@ -94,3 +94,66 @@ def test_a_record_with_no_usable_season_gives_an_empty_table_with_the_columns():
     daily = pd.DataFrame({"region": ["A"], "date": [pd.Timestamp("2000-01-01")], "rainfall_mm": [1.0]})
     table = onset.onset_table(daily, 2000, 2001)
     assert table.empty and list(table.columns) == ["region", "season", "onset", "event", "time", "status"]
+
+
+def test_the_constants_of_the_table_are_arguments():
+    daily = frame("A", range(2000, 2002), lambda year: season(38))
+    assert list(onset.onset_table(daily, 2000, 2001)["event"]) == [True, True]
+    stricter = onset.onset_table(daily, 2000, 2001, trigger_mm=31.0)  # three days of 10 mm give 30 mm
+    assert list(stricter["event"]) == [False, False] and list(stricter["status"]) == ["no_onset", "no_onset"]
+
+
+def test_a_longer_look_ahead_needs_a_longer_record_and_confirms_the_same_onset():
+    days = LENGTH + 9
+    parts = []
+    for year in range(2000, 2002):
+        dates = pd.date_range(pd.Timestamp(year, 11, 1) - pd.Timedelta(days=2), periods=days)
+        rain = np.zeros(days)
+        rain[38 + onset.LOOKBACK_DAYS :] = 10.0
+        parts.append(pd.DataFrame({"region": "A", "date": dates, "rainfall_mm": rain}))
+    daily = pd.concat(parts).drop_duplicates(["region", "date"])
+    table = onset.onset_table(daily, 2000, 2001, lookahead_days=30)
+    assert list(table["time"]) == [40.0, 40.0]
+
+
+def test_sensitivity_counts_the_censored_seasons_of_each_variant_and_correlates_with_the_index():
+    daily = frame("A", range(2000, 2006), lambda year: season(20 + 10 * (year - 2000)))
+    index = pd.Series({year: -(year - 2000.0) for year in range(2000, 2006)})
+    variants = {"Rule as defined": {}, "Impossible trigger": {"trigger_mm": 31.0}}
+    result = onset.sensitivity(daily, index, variants, 2000, 2005)
+    assert list(result["variant"]) == list(variants)
+    assert list(result["censored"]) == [0, 6]
+    assert result.loc[0, "season_correlation"] == pytest.approx(-1.0)  # the onset moves 10 days for each unit of index
+    assert np.isnan(result.loc[1, "season_correlation"])
+
+
+def test_the_first_variant_of_the_shipped_rainfall_is_the_rule_with_its_23_censored_seasons():
+    daily = load.regional_rainfall()
+    seasons = pd.Series(np.linspace(-1.0, 1.0, 45), index=range(1981, 2026))
+    result = onset.sensitivity(daily, seasons, {"Rule as defined": {}})
+    assert int(result.loc[0, "censored"]) == 23
+
+
+def seasons_table(values: dict[int, float]) -> pd.DataFrame:
+    return pd.DataFrame([{"region": "A", "season": year, "time": time, "event": True} for year, time in values.items()])
+
+
+def test_a_planted_trend_is_recovered_and_independent_seasons_show_none():
+    trend = onset.seasonal_independence(seasons_table({2000 + k: 30.0 + 2.0 * k for k in range(20)}))
+    assert trend["trend_per_year"] == pytest.approx(2.0) and trend["trend_p"] < 1e-10
+    noise = np.random.default_rng(7).normal(40.0, 10.0, 60)
+    flat = onset.seasonal_independence(seasons_table({2000 + k: float(noise[k]) for k in range(60)}))
+    assert abs(flat["trend_per_year"]) < 0.5 and flat["trend_p"] > 0.05 and abs(flat["lag_one_correlation"]) < 0.4
+
+
+def test_persistence_is_the_correlation_of_consecutive_years_and_a_gap_removes_its_pair():
+    zigzag = seasons_table({2000 + k: 40.0 + (10.0 if k % 2 else -10.0) for k in range(10)})
+    assert onset.seasonal_independence(zigzag)["lag_one_correlation"] == pytest.approx(-1.0)
+    gap = onset.seasonal_independence(seasons_table({2000: 1.0, 2001: 2.0, 2002: 4.0, 2003: 3.0, 2005: 9.0, 2006: 8.0}))
+    assert gap["pairs"] == 4  # the pair 2003 to 2005 is not adjacent
+
+
+def test_the_independence_check_needs_three_seasons_with_an_onset():
+    table = seasons_table({2000: 30.0, 2001: 31.0}).assign(event=[True, False])
+    with pytest.raises(ValueError, match="at least three"):
+        onset.seasonal_independence(table)

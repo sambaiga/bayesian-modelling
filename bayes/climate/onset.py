@@ -12,8 +12,11 @@ Days are counted from 1 November, so the first day of the window is day 0. A sur
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pandas as pd
+from scipy import stats
 
 WINDOW_DAYS = 92  # 1 November to 31 January of the next year
 LOOKBACK_DAYS = 2  # the trigger sums the day and the two before it
@@ -23,6 +26,17 @@ DRY_RUN_DAYS = 7
 LOOKAHEAD_DAYS = 21
 MIN_COVERAGE = 0.9
 STATUSES = ("confirmed", "no_onset", "pending")
+VARIANTS: dict[str, dict[str, Any]] = {
+    "Rule as defined": {},
+    "Trigger of 15 mm": {"trigger_mm": 15.0},
+    "Trigger of 25 mm": {"trigger_mm": 25.0},
+    "Dry run of 5 days": {"dry_run_days": 5},
+    "Dry run of 10 days": {"dry_run_days": 10},
+    "Look-ahead of 14 days": {"lookahead_days": 14},
+    "Look-ahead of 30 days": {"lookahead_days": 30},
+    "Dry day below 3 mm": {"dry_mm": 3.0},
+    "Dry day below 7 mm": {"dry_mm": 7.0},
+}
 
 
 def first_onset(
@@ -76,7 +90,15 @@ def first_onset(
     return None, "no_onset"
 
 
-def onset_table(daily: pd.DataFrame, first: int = 1981, last: int = 2025) -> pd.DataFrame:
+def onset_table(
+    daily: pd.DataFrame,
+    first: int = 1981,
+    last: int = 2025,
+    trigger_mm: float = TRIGGER_MM,
+    dry_mm: float = DRY_MM,
+    dry_run_days: int = DRY_RUN_DAYS,
+    lookahead_days: int = LOOKAHEAD_DAYS,
+) -> pd.DataFrame:
     """The onset of every season of every region, with its censoring.
 
     A season is kept only when at least ``MIN_COVERAGE`` of the days of its search window are observed. Without that
@@ -87,6 +109,10 @@ def onset_table(daily: pd.DataFrame, first: int = 1981, last: int = 2025) -> pd.
         daily: Rows with ``region``, ``date`` and ``rainfall_mm``.
         first: First season, as the year of its 1 November.
         last: Last season.
+        trigger_mm: Rain of three days that triggers the search for a confirmation.
+        dry_mm: A day with less rain than this is dry.
+        dry_run_days: Length of a run of dry days that makes a trigger a false start.
+        lookahead_days: Days after the trigger in which a dry run is a false start.
 
     Returns:
         Rows with ``region``, ``season``, ``onset`` (day from 1 November, ``NaN`` without one), ``event`` (true when an
@@ -101,13 +127,13 @@ def onset_table(daily: pd.DataFrame, first: int = 1981, last: int = 2025) -> pd.
         for season in range(first, last + 1):
             begin = pd.Timestamp(season, 11, 1)
             days = pd.date_range(
-                begin - pd.Timedelta(days=LOOKBACK_DAYS), begin + pd.Timedelta(days=WINDOW_DAYS + LOOKAHEAD_DAYS - 1)
+                begin - pd.Timedelta(days=LOOKBACK_DAYS), begin + pd.Timedelta(days=WINDOW_DAYS + lookahead_days - 1)
             )
             rain = series.reindex(days).to_numpy()
             window = rain[LOOKBACK_DAYS : LOOKBACK_DAYS + WINDOW_DAYS]
             if np.isnan(window).mean() > 1 - MIN_COVERAGE:
                 continue
-            onset, status = first_onset(rain)
+            onset, status = first_onset(rain, trigger_mm, dry_mm, dry_run_days, lookahead_days)
             if status == "pending":
                 continue
             rows.append(
@@ -122,3 +148,78 @@ def onset_table(daily: pd.DataFrame, first: int = 1981, last: int = 2025) -> pd.
             )
     columns = ["region", "season", "onset", "event", "time", "status"]
     return pd.DataFrame(rows).reindex(columns=columns).sort_values(["region", "season"]).reset_index(drop=True)
+
+
+def sensitivity(
+    daily: pd.DataFrame,
+    index: pd.Series,
+    variants: dict[str, dict[str, Any]] = VARIANTS,
+    first: int = 1981,
+    last: int = 2025,
+) -> pd.DataFrame:
+    """How far the censoring and the link to an index depend on the constants of the rule.
+
+    Each variant changes some of the constants of the rule and rebuilds the onset table. The link to the index is the
+    correlation, over the seasons, of the mean onset day of the regions with the index, and over the seasons of each
+    region, of its onset day with the index. Only seasons with an onset enter the correlations, as in the text.
+
+    Args:
+        daily: Rows with ``region``, ``date`` and ``rainfall_mm``.
+        index: Value of the index for each season, indexed by the season.
+        variants: Name of each variant and the arguments of :func:`onset_table` that it changes.
+        first: First season, as the year of its 1 November.
+        last: Last season.
+
+    Returns:
+        One row for each variant with ``variant``, ``censored`` (region-seasons without an onset),
+        ``season_correlation`` and the strongest and the weakest ``region_correlation`` (most and least negative).
+    """
+    rows = []
+    for name, constants in variants.items():
+        table = onset_table(daily, first, last, **constants)
+        seen = table[table["event"]].assign(index=lambda frame: frame["season"].map(index))
+        by_season = seen.groupby("season").agg(day=("time", "mean"), index=("index", "first"))
+        by_region = [group["time"].corr(group["index"]) for _, group in seen.groupby("region")]
+        rows.append(
+            {
+                "variant": name,
+                "censored": int((~table["event"]).sum()),
+                "season_correlation": by_season["day"].corr(by_season["index"]),
+                "region_correlation_strongest": min(by_region, default=np.nan),
+                "region_correlation_weakest": max(by_region, default=np.nan),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def seasonal_independence(table: pd.DataFrame) -> dict[str, float]:
+    """Trend and persistence of the mean onset of the seasons, as a check of exchangeability.
+
+    A regression on the index treats the seasons as exchangeable once the index is given, so the order of the seasons
+    must carry no information. The check uses the mean onset day of the regions in each season that has an onset: its
+    least squares trend in days a year, and its correlation between consecutive years. A gap in the record leaves out
+    the pair that it separates. With few seasons only a strong trend or persistence can be detected.
+
+    Args:
+        table: Output of :func:`onset_table`.
+
+    Returns:
+        ``trend_per_year`` (days a year), ``trend_p`` (two-sided p-value of the trend), ``lag_one_correlation`` (``NaN``
+        with fewer than three pairs) and ``pairs`` (number of pairs of consecutive years).
+
+    Raises:
+        ValueError: If fewer than three seasons have an onset.
+    """
+    means = table[table["event"]].groupby("season")["time"].mean()
+    if len(means) < 3:
+        raise ValueError("at least three seasons with an onset are needed")
+    trend = stats.linregress(means.index.to_numpy(float), means.to_numpy())
+    values = means.to_numpy()
+    adjacent = np.flatnonzero(np.diff(means.index.to_numpy()) == 1)
+    correlation = float(np.corrcoef(values[adjacent], values[adjacent + 1])[0, 1]) if adjacent.size >= 3 else np.nan
+    return {
+        "trend_per_year": float(trend.slope),
+        "trend_p": float(trend.pvalue),
+        "lag_one_correlation": correlation,
+        "pairs": int(adjacent.size),
+    }
