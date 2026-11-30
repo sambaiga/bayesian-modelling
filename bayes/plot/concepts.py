@@ -385,6 +385,157 @@ def decision() -> plt.Figure:
     )
 
 
+#: The nine steps of a Bayesian analysis: the question of each, its icon, its name and what it is in the onset analysis.
+STEPS = (
+    ("What is decided?", "signpost-split", "Decision", "False start F, delay W"),
+    ("What do the data hide?", "table", "Data", "Onset day, censored"),
+    ("How do the data arise?", "graph-up", "Likelihood", "Weibull with censoring"),
+    ("What is believed first?", "sliders", "Priors", "Prior predictive check"),
+    ("What do the data say?", "bullseye", "Posterior", "Slope in days per SD"),
+    ("Could it make the data?", "check2-circle", "Checks", "Simulated censoring, LOO"),
+    ("What must be relaxed?", "arrows-expand", "Expansion", "Season effect, shapes"),
+    ("Which action is best?", "calendar-check", "Action", "Day of least loss"),
+    ("Does it hold on new data?", "clipboard2-check", "Test", "Held-out seasons"),
+)
+STATES = ("here", "done", "next", "later")
+
+
+def workflow(states: dict[int, str] | None = None) -> plt.Figure:
+    """The nine steps of a Bayesian analysis as a spine of questions, each with a card, after the workflow of Book 1.
+
+    The questions run down the left and are joined by arrows, a card on the right gives the name of each step and what
+    it is in the onset analysis, a dashed box surrounds the steps that build the model, and a dashed loop leads from
+    the expansion back to the likelihood, since a check that fails sends the analysis back to the model. The colour of a
+    step says where it is treated: blue for the post that shows the figure, a grey fill for an earlier post, white for
+    the next post and a dashed outline for a later one.
+
+    Args:
+        states: The state of each step, ``"here"``, ``"done"``, ``"next"`` or ``"later"``, keyed by the number of the
+            step from 1 to 9; ``None`` marks every step as ``"next"``.
+
+    Returns:
+        The figure.
+
+    Raises:
+        ValueError: If a key is not a step or a state is not one of ``STATES``.
+    """
+    states = dict.fromkeys(range(1, 10), "next") if states is None else dict(states)
+    if set(states) != set(range(1, 10)) or not set(states.values()) <= set(STATES):
+        raise ValueError(f"states must give each step 1 to 9 one of {STATES}")
+    fig, ax = _canvas(104.0)
+    pitch, spine_left, spine_width, box = 10.2, 12.0, 54.0, 8.4
+    card_left, card_width = 70.0, 48.0
+    ys = [97.0 - index * pitch for index in range(9)]
+    ax.add_patch(
+        FancyBboxPatch(
+            (10.0, ys[6] - 5.6),
+            58.0,
+            ys[2] - ys[6] + 11.2,
+            boxstyle="round,pad=0,rounding_size=2.4",
+            facecolor=tint(SLATE, 0.96),
+            edgecolor=HAIRLINE,
+            linewidth=STROKE * 0.6,
+            linestyle="--",
+            zorder=0,
+        )
+    )
+    look = {
+        "here": (BLUE, BLUE, WHITE, "solid", WHITE),
+        "done": (tint(SLATE, 0.88), SLATE, INK, "solid", SLATE),
+        "next": (WHITE, SLATE, INK, "solid", SLATE),
+        "later": (WHITE, HAIRLINE, tint(SLATE, 0.3), "dashed", tint(SLATE, 0.3)),
+    }
+    for index, (question, name, title, note) in enumerate(STEPS):
+        y, state = ys[index], states[index + 1]
+        face, edge, ink, dash, number = look[state]
+        ax.add_patch(
+            FancyBboxPatch(
+                (spine_left, y - box / 2),
+                spine_width,
+                box,
+                boxstyle="round,pad=0,rounding_size=1.6",
+                facecolor=face,
+                edgecolor=edge,
+                linewidth=STROKE * 1.1,
+                linestyle=(0, (3, 2)) if dash == "dashed" else "solid",
+                zorder=3,
+            )
+        )
+        _glyph(ax, (spine_left + 4.6, y), name, 10.0, ink if state != "next" else BLUE, zorder=5)
+        _text(ax, (spine_left + 9.6, y - 0.1), question, ink, NOTE - 1.0, MEDIUM, ha="left", va="center", zorder=5)
+        ax.add_patch(
+            FancyBboxPatch(
+                (card_left, y - box / 2),
+                card_width,
+                box,
+                boxstyle="round,pad=0,rounding_size=1.6",
+                facecolor=WHITE,
+                edgecolor=BLUE if state == "here" else HAIRLINE,
+                linewidth=STROKE * (1.1 if state == "here" else 0.7),
+                zorder=3,
+            )
+        )
+        _text(
+            ax,
+            (card_left + 4.2, y),
+            str(index + 1),
+            BLUE if state == "here" else number,
+            LABEL,
+            TEXT,
+            ha="center",
+            va="center",
+            zorder=5,
+        )
+        _line(ax, (card_left + 8.0, y - 3.0), (card_left + 8.0, y + 3.0), HAIRLINE)
+        _text(ax, (card_left + 10.5, y + 1.5), title, INK, NOTE - 1.0, MEDIUM, ha="left", va="center", zorder=5)
+        _text(ax, (card_left + 10.5, y - 2.0), note, SLATE, NOTE - 1.8, TEXT, ha="left", va="center", zorder=5)
+        _arrow(ax, (spine_left + spine_width, y), (card_left, y), SLATE)
+        if index:
+            _arrow(
+                ax,
+                (spine_left + spine_width / 2, ys[index - 1] - box / 2),
+                (spine_left + spine_width / 2, y + box / 2),
+                SLATE,
+            )
+    _line(ax, (spine_left, ys[6]), (7.5, ys[6]), SLATE, dashed=True)
+    _line(ax, (7.5, ys[6]), (7.5, ys[2]), SLATE, dashed=True)
+    _arrow(ax, (7.5, ys[2]), (spine_left, ys[2]), SLATE)
+    _text(
+        ax,
+        (4.0, (ys[2] + ys[6]) / 2),
+        "Relax and refit",
+        SLATE,
+        NOTE - 1.4,
+        TEXT,
+        ha="center",
+        va="center",
+        rotation=90,
+    )
+    swatches = (
+        ("here", "This post", 8.0),
+        ("done", "Earlier post", 33.0),
+        ("next", "Next post", 60.0),
+        ("later", "Later", 86.0),
+    )
+    for state, text, left in swatches:
+        face, edge, _, dash, _ = look[state]
+        ax.add_patch(
+            FancyBboxPatch(
+                (left, 2.4),
+                5.0,
+                3.4,
+                boxstyle="round,pad=0,rounding_size=0.8",
+                facecolor=face,
+                edgecolor=edge,
+                linewidth=STROKE * 0.8,
+                linestyle=(0, (3, 2)) if dash == "dashed" else "solid",
+                zorder=3,
+            )
+        )
+        _text(ax, (left + 7.0, 4.1), text, SLATE, NOTE - 1.6, TEXT, ha="left", va="center")
+    return plt.close(fig) or fig
+
+
 def _sky(ax: plt.Axes, left: float, bottom: float, width: float, height: float, top: str, base: str) -> None:
     """A vertical gradient from ``top`` to ``base`` inside a rounded panel."""
     frame = FancyBboxPatch(

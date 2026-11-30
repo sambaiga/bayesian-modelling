@@ -27,6 +27,7 @@ def test_every_icon_that_the_diagrams_use_exists_in_the_font():
         concepts.partial(CELLS, HELD, COLOURS),
         concepts.decision(),
         concepts.dipole(),
+        concepts.workflow(),
     ]
     glyphs = {text for figure in figures for text in texts(figure) if len(text) == 1}
     assert len(glyphs) >= 8  # the batteries, the curves, the group, the layers, the signpost and the rest
@@ -113,3 +114,27 @@ def test_the_dipole_scene_spends_orange_only_on_the_warm_west_and_never_on_a_lar
         if patch.get_facecolor()[:3] == pytest.approx(mpl.colors.to_rgb(concepts.ORANGE), abs=1e-3)
     ]
     assert len(discs) == 1 and discs[0].get_width() < 8.0  # the sun, a small mark; every orange area is a pale tint
+
+
+def test_the_workflow_names_every_step_with_its_question_and_the_four_states_in_the_key():
+    found = " ".join(texts(concepts.workflow()))
+    for question, _, title, note in concepts.STEPS:
+        assert question in found and title in found and note in found
+    assert all(word in found for word in ("This post", "Earlier post", "Next post", "Later", "Relax and refit"))
+    assert len(concepts.STEPS) == 9 and [text for text in texts(concepts.workflow()) if text.isdigit()] == list(
+        "123456789"
+    )
+
+
+def test_the_workflow_colours_only_the_steps_of_the_post_and_refuses_a_missing_step_or_an_unknown_state():
+    def filled(figure) -> int:
+        blue = concepts.BLUE.lower()
+        return sum(1 for patch in figure.axes[0].patches if mpl.colors.to_hex(patch.get_facecolor()).lower() == blue)
+
+    none = dict.fromkeys(range(1, 10), "next")
+    here = {**none, 3: "here", 4: "here", 5: "here"}
+    assert filled(concepts.workflow(here)) - filled(concepts.workflow(none)) == 3
+    with pytest.raises(ValueError, match="each step 1 to 9"):
+        concepts.workflow({1: "here"})
+    with pytest.raises(ValueError, match="each step 1 to 9"):
+        concepts.workflow({**none, 2: "soon"})
