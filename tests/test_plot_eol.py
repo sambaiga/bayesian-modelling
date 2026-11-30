@@ -108,7 +108,13 @@ def test_accuracy_draws_one_line_for_each_method_with_a_key_below_the_axis():
         summary, "median_error", "Median absolute error (cycles)", {"Path": COLOURS["A"], "Weibull": "#64748B"}
     ).as_dict()
     assert spec["theme"]["legend_position"] == "bottom"
-    assert set(spec["data"]["method"]) == {"Path", "Weibull"}
+    line = [layer for layer in spec["layers"] if layer["geom"] == "line"][0]
+    assert set(line["data"]["method"]) == {"Path", "Weibull"}
+    weights = [s for s in spec["scales"] if s.get("aesthetic") == "size"][0]["values"]
+    assert weights == [1.6, 1.0]  # the first method is the subject: heavy; the others are thin
+    assert all(
+        spec["guides"][name] == {"name": "legend", "nrow": 1} for name in ("color", "linetype", "size")
+    )  # one key row
     with_reference = eol.accuracy(
         summary, "median_error", "Error", {"Path": COLOURS["A"], "Weibull": "#64748B"}, reference=0.9
     ).as_dict()
@@ -186,7 +192,8 @@ def test_censoring_bias_draws_one_line_for_each_method_with_the_truth_marked():
     spec = figure.as_dict()
     hline = [layer for layer in spec["layers"] if layer["geom"] == "hline"][0]
     assert hline["yintercept"] == 456.0
-    assert {"Censored fit", "Stop as failure"} <= set(spec["data"]["label"])
+    line = [layer for layer in spec["layers"] if layer["geom"] == "line"][0]
+    assert {"Censored fit", "Stop as failure"} <= set(line["data"]["label"])
     assert "<svg" in inline_svg(figure)
 
 
@@ -242,7 +249,7 @@ def test_censoring_bias_can_draw_the_share_above_the_truth_with_a_line_at_one_ha
     figure = eol.censoring_bias(study, {"drop": "#64748B"}, {"drop": "Dropped"}, value="above")
     spec = figure.as_dict()
     assert [layer for layer in spec["layers"] if layer["geom"] == "hline"][0]["yintercept"] == 0.5
-    assert spec["mapping"]["y"] == "above"
+    assert [layer for layer in spec["layers"] if layer["geom"] == "line"][0]["mapping"]["y"] == "above"
 
 
 def test_accuracy_limits_the_vertical_axis_and_relabels_the_horizontal_one():
@@ -295,5 +302,17 @@ def test_skill_by_share_adds_a_third_line_when_another_data_set_is_given():
     assert [s for s in spec["scales"] if s.get("aesthetic") == "linetype"][0]["values"] == [
         "solid",
         "dashed",
-        "dotdash",
-    ]
+        "solid",
+    ]  # the other data set is a thin dark solid line, told apart by colour and weight
+    assert [s for s in spec["scales"] if s.get("aesthetic") == "size"][0]["values"] == [1.6, 1.0, 1.0]
+    labels = [layer for layer in spec["layers"] if layer["geom"] == "text"][0]["data"]["label"]
+    assert list(labels) == ["Rating at the stop"]  # the dotted zero line is named on the figure
+
+
+def test_accuracy_names_the_dotted_reference_line_under_it_at_the_right_end():
+    summary = pd.DataFrame({"stop": [500.0, 600.0], "method": ["A", "A"], "value": [0.4, 0.8]})
+    figure = eol.accuracy(summary, "value", "Value", {"A": "#0369A1"}, reference=0.9, reference_label="Intended 90%")
+    text = [layer for layer in figure.as_dict()["layers"] if layer["geom"] == "text"][0]["data"]
+    assert list(text["label"]) == ["Intended 90%"] and list(text["x"]) == [600.0] and list(text["y"])[0] < 0.9
+    unnamed = eol.accuracy(summary, "value", "Value", {"A": "#0369A1"}, reference=0.9)
+    assert not any(layer["geom"] == "text" for layer in unnamed.as_dict()["layers"])
