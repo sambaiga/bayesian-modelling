@@ -278,3 +278,22 @@ def test_extrapolation_cuts_a_line_that_runs_off_the_axis_and_marks_the_observed
     assert list(segment["end_loss"]) == pytest.approx([7.0, 20.0])  # where each line is when it ends
     assert list([layer for layer in spec["layers"] if layer["geom"] == "point"][-1]["data"]["x"]) == [1900.0]
     assert "<svg" in inline_svg(figure)
+
+
+def test_skill_by_share_adds_a_third_line_when_another_data_set_is_given():
+    pooled = pd.DataFrame({"share": [0.0, 0.5], "skill": [-20.0, -10.0]})
+    bands = pd.DataFrame(
+        {"share": [0.0, 0.5], "median": [-15.0, -8.0], "lower": [-20.0, -12.0], "upper": [-10.0, -4.0]}
+    )
+    other = pd.DataFrame({"share": [0.0, 0.5], "skill": [-4.0, 0.4]})
+    figure = eol.skill_by_share(
+        pooled, bands, ("Cells", "Batches"), ("#0369A1", "#64748B"), other, "Laboratory", "#1E293B"
+    )
+    spec = figure.as_dict()
+    line = [layer for layer in spec["layers"] if layer["geom"] == "line"][0]
+    assert set(line["data"]["label"]) == {"Cells", "Batches", "Laboratory"}
+    assert [s for s in spec["scales"] if s.get("aesthetic") == "linetype"][0]["values"] == [
+        "solid",
+        "dashed",
+        "dotdash",
+    ]

@@ -415,7 +415,13 @@ def quote_by_stop(  # noqa: ANN201
 
 
 def skill_by_share(  # noqa: ANN201
-    pooled: pd.DataFrame, bands: pd.DataFrame, labels: tuple[str, str], colours: tuple[str, str]
+    pooled: pd.DataFrame,
+    bands: pd.DataFrame,
+    labels: tuple[str, str],
+    colours: tuple[str, str],
+    other: pd.DataFrame | None = None,
+    other_label: str = "",
+    other_colour: str = INK,
 ):
     """Skill of a method against the proven life at each share of cells failed, for the cells and for random batches.
 
@@ -428,24 +434,36 @@ def skill_by_share(  # noqa: ANN201
         bands: Rows with ``share``, ``median``, ``lower`` and ``upper`` over random batches.
         labels: Names of the pooled line and of the median of the batches, for the key.
         colours: Colour of each of the two lines.
+        other: Rows with ``share`` and ``skill`` of a third line, such as another data set, drawn dotted-dashed.
+        other_label: Name of the third line in the key.
+        other_colour: Colour of the third line.
 
     Returns:
         The figure, with its key in one row below the axis.
     """
-    lines = pd.concat(
-        [
-            pd.DataFrame({"share": pooled["share"], "skill": pooled["skill"], "label": labels[0]}),
-            pd.DataFrame({"share": bands["share"], "skill": bands["median"], "label": labels[1]}),
-        ]
+    parts = [
+        pd.DataFrame({"share": pooled["share"], "skill": pooled["skill"], "label": labels[0]}),
+        pd.DataFrame({"share": bands["share"], "skill": bands["median"], "label": labels[1]}),
+    ]
+    names, palette, types = (
+        list(labels),
+        dict(zip(labels, colours, strict=True)),
+        {labels[0]: "solid", labels[1]: "dashed"},
     )
+    if other is not None:
+        parts.append(pd.DataFrame({"share": other["share"], "skill": other["skill"], "label": other_label}))
+        names.append(other_label)
+        palette[other_label] = other_colour
+        types[other_label] = "dotdash"
+    lines = pd.concat(parts)
     return (
         ggplot()
         + geom_hline(yintercept=0.0, color=INK, linetype="dotted", size=0.6)
-        + geom_ribbon(aes(x="share", ymin="lower", ymax="upper"), data=bands, fill=tint(colours[1]), alpha=0.5)
+        + geom_ribbon(aes(x="share", ymin="lower", ymax="upper"), data=bands, fill=tint(colours[1], 0.75), size=0)
         + geom_line(aes("share", "skill", color="label", linetype="label"), data=lines, size=1.2)
         + geom_point(aes("share", "skill", color="label"), data=lines, size=2.6)
-        + scale_color_manual(values=dict(zip(labels, colours, strict=True)), limits=list(labels))
-        + scale_linetype_manual(values={labels[0]: "solid", labels[1]: "dashed"}, limits=list(labels))
+        + scale_color_manual(values=palette, limits=names)
+        + scale_linetype_manual(values=types, limits=names)
         + scale_x_continuous(breaks=[0, 0.2, 0.4, 0.6, 0.8])
         + labs(x="Share of the cells that have failed", y="Skill against the proven life")
         + site_theme()
