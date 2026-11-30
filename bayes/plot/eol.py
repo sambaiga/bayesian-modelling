@@ -19,10 +19,13 @@ from lets_plot import (
     geom_segment,
     geom_vline,
     ggplot,
+    guide_legend,
+    guides,
     labs,
     scale_color_manual,
     scale_fill_manual,
     scale_linetype_manual,
+    scale_size_manual,
     scale_x_continuous,
     scale_y_continuous,
     scale_y_discrete,
@@ -33,6 +36,42 @@ import pandas as pd
 
 from .hierarchy import label, peak, tint
 from .theme import GREY, INK, SLATE, canvas, site_theme
+
+SUBJECT_WEIGHT, OTHER_WEIGHT = 1.6, 1.0  # line weights of the series style: the subject is heavy, the others thin
+
+
+def _series(plot, x: str, y: str, data: pd.DataFrame, colours: dict[str, str], linetypes: dict[str, str]):  # noqa: ANN001, ANN202
+    """Draw the lines of a figure in the style of the series, with a key in one row below the axis.
+
+    The first series is the subject: heavy, solid and in blue. The others are thin, in slate or ink and told apart by
+    line type. Every point has a small hollow marker of its series colour, and the key carries the weight, the line type
+    and the colour of each series, which share one name, one set of limits and one order.
+
+    Args:
+        plot: The figure so far, whose data frame has the column ``label`` with the name of the series.
+        x: Column of the horizontal axis.
+        y: Column of the vertical axis.
+        data: Rows with ``x``, ``y`` and ``label``.
+        colours: Colour of each series, in the order drawn; the first is the subject.
+        linetypes: Line type of each series.
+
+    Returns:
+        The figure with the lines, the scales and the key.
+    """
+    names = list(colours)
+    weights = {name: SUBJECT_WEIGHT if index == 0 else OTHER_WEIGHT for index, name in enumerate(names)}
+    return (
+        plot
+        + geom_line(aes(x, y, color="label", linetype="label", size="label"), data=data)
+        + geom_point(
+            aes(x, y, color="label"), data=data, shape=21, fill="white", size=1.5, stroke=0.7, show_legend=False
+        )
+        + scale_color_manual(values=colours, limits=names)
+        + scale_linetype_manual(values=linetypes, limits=names)
+        + scale_size_manual(values=weights, limits=names)
+        + guides(color=guide_legend(nrow=1), linetype=guide_legend(nrow=1), size=guide_legend(nrow=1))
+        + theme(legend_position="bottom", legend_title=element_blank(), axis_title_y=element_text(size=10))
+    )
 
 
 def _order(table: pd.DataFrame, colours: dict[str, str]) -> list[str]:
@@ -260,6 +299,7 @@ def accuracy(  # noqa: ANN201
     linetypes: dict[str, str] | None = None,
     ylim: tuple[float, float] | None = None,
     xlabel: str = "Cycle at which the test stops",
+    reference_label: str = "",
 ):
     """One measure of the predictions of each method against the cycle at which the test stopped.
 
@@ -267,27 +307,30 @@ def accuracy(  # noqa: ANN201
         summary: Rows with ``stop``, ``method`` and the column ``value``.
         value: Name of the column to draw.
         ylabel: Label of the vertical axis.
-        methods: Colour of each method; the first is drawn solid and the others dashed.
+        methods: Colour of each method; the first is the subject, heavy and solid, and the others are thin.
         reference: A level to mark with a dotted line, such as the nominal coverage.
         linetypes: Line type of each method; by default the first is solid and the others dashed.
         ylim: Limits of the vertical axis; a point outside them is not drawn, so the text must say so.
         xlabel: Label of the horizontal axis.
+        reference_label: Text that names the dotted reference line, set under it at the right end of the axis.
 
     Returns:
         The figure, with its key in one row below the axis.
     """
     names = list(methods)
-    plot = ggplot(summary, aes("stop", value, color="method", linetype="method"))
+    types = linetypes or {name: "solid" if index == 0 else "dashed" for index, name in enumerate(names)}
+    data = summary.assign(label=summary["method"])
+    plot = ggplot()
     if reference is not None:
         plot += geom_hline(yintercept=reference, color=SLATE, linetype="dotted", size=0.5)
+        if reference_label:
+            pad = 0.05 * float(summary[value].max() - summary[value].min())
+            note = pd.DataFrame(
+                {"x": [float(summary["stop"].max())], "y": [reference - pad], "label": [reference_label]}
+            )
+            plot += label(note, INK, 1.0, 4.8)
     return (
-        plot
-        + geom_line(size=1.2)
-        + geom_point(size=2.6)
-        + scale_color_manual(values=methods)
-        + scale_linetype_manual(
-            values=linetypes or {name: "solid" if index == 0 else "dashed" for index, name in enumerate(names)}
-        )
+        _series(plot, "stop", value, data, methods, types)
         + scale_x_continuous(breaks=sorted(summary["stop"].unique()))
         + (scale_y_continuous(limits=list(ylim)) if ylim else scale_y_continuous())
         + labs(x=xlabel, y=ylabel)
@@ -304,7 +347,7 @@ def censoring_bias(  # noqa: ANN201
 
     Args:
         study: The output of :func:`bayes.censoring.bias_study`, with ``stop``, ``method``, ``median`` and ``truth``.
-        methods: Colour of each method name of the study; the first is drawn solid and the others dashed.
+        methods: Colour of each method name of the study; the first is the subject, heavy and solid.
         names: Label of each method name of the study.
         value: ``median`` for the median estimate, with the true life as a dotted line, or ``above`` for the share of
             batches whose estimate exceeds the truth, with a dotted line at one half, the level of an estimate that is
@@ -313,20 +356,15 @@ def censoring_bias(  # noqa: ANN201
     Returns:
         The figure, with its key in one row below the axis.
     """
-    rows = study.assign(label=study["method"].map(names))
     colours = {names[key]: colour for key, colour in methods.items()}
+    types = {names[key]: "solid" if index == 0 else "dashed" for index, key in enumerate(methods)}
+    data = study.assign(label=study["method"].map(names))
     reference, ylabel = (float(study["truth"].iloc[0]), "Estimated B10 life (cycles)")
     if value == "above":
         reference, ylabel = 0.5, "Share of batches above the true life"
+    plot = ggplot() + geom_hline(yintercept=reference, color=SLATE, linetype="dotted", size=0.5)
     return (
-        ggplot(rows, aes("stop", value, color="label", linetype="label"))
-        + geom_hline(yintercept=reference, color=INK, linetype="dotted", size=0.6)
-        + geom_line(size=1.2)
-        + geom_point(size=2.6)
-        + scale_color_manual(values=colours)
-        + scale_linetype_manual(
-            values={names[key]: "solid" if index == 0 else "dashed" for index, key in enumerate(methods)}
-        )
+        _series(plot, "stop", value, data, colours, types)
         + scale_x_continuous(breaks=sorted(study["stop"].unique()))
         + labs(x="Cycle at which the test stops", y=ylabel)
         + site_theme()
@@ -410,5 +448,117 @@ def quote_by_stop(  # noqa: ANN201
         + labs(x="Cycle at which the test stops", y="Quoted B10 life (cycles)")
         + site_theme()
         + theme(legend_position="bottom", legend_title=element_blank(), axis_title_y=element_text(size=10))
+        + canvas(440, 300)
+    )
+
+
+def skill_by_share(  # noqa: ANN201
+    pooled: pd.DataFrame,
+    bands: pd.DataFrame,
+    labels: tuple[str, str],
+    colours: tuple[str, str],
+    other: pd.DataFrame | None = None,
+    other_label: str = "",
+    other_colour: str = INK,
+    zero_label: str = "Rating at the stop",
+):
+    """Skill of a method against the proven life at each share of cells failed, for the cells and for random batches.
+
+    The first line pools the running cells of the whole set and is the subject. The second is the median over random
+    batches of a fixed size, with the band between the quartiles. The optional third line is another data set. The
+    dotted line at zero is the proven life, named on the figure: below it the method does worse than rating at the stop.
+
+    Args:
+        pooled: Rows with ``share`` and ``skill``.
+        bands: Rows with ``share``, ``median``, ``lower`` and ``upper`` over random batches.
+        labels: Names of the pooled line and of the median of the batches, for the key.
+        colours: Colour of each of the two lines.
+        other: Rows with ``share`` and ``skill`` of a third line, such as another data set.
+        other_label: Name of the third line in the key.
+        other_colour: Colour of the third line.
+        zero_label: Text that names the dotted line at zero.
+
+    Returns:
+        The figure, with its key in one row below the axis.
+    """
+    parts = [
+        pd.DataFrame({"share": pooled["share"], "skill": pooled["skill"], "label": labels[0]}),
+        pd.DataFrame({"share": bands["share"], "skill": bands["median"], "label": labels[1]}),
+    ]
+    palette = dict(zip(labels, colours, strict=True))
+    types = {labels[0]: "solid", labels[1]: "dashed"}
+    if other is not None:
+        parts.append(pd.DataFrame({"share": other["share"], "skill": other["skill"], "label": other_label}))
+        palette[other_label] = other_colour
+        types[other_label] = "solid"
+    lines = pd.concat(parts)
+    low = float(min(lines["skill"].min(), bands["lower"].min()))
+    high = max(float(lines["skill"].max()), 0.0) + 5.0
+    note = pd.DataFrame({"x": [float(lines["share"].min())], "y": [high - 2.0], "label": [zero_label]})
+    plot = (
+        ggplot()
+        + geom_hline(yintercept=0.0, color=SLATE, linetype="dotted", size=0.5)
+        + geom_ribbon(aes(x="share", ymin="lower", ymax="upper"), data=bands, fill=tint(colours[1], 0.75), size=0)
+        + label(note, INK, 0.0, 5.0)
+    )
+    return (
+        _series(plot, "share", "skill", lines, palette, types)
+        + scale_x_continuous(breaks=[0, 0.2, 0.4, 0.6, 0.8])
+        + scale_y_continuous(limits=[low - 2.0, high])
+        + labs(x="Share of the cells that have failed", y="Skill against the proven life")
+        + site_theme()
+        + theme(legend_position="bottom", legend_title=element_blank(), axis_title_y=element_text(size=10))
+        + canvas(440, 300)
+    )
+
+
+def extrapolation(  # noqa: ANN201
+    curve: pd.DataFrame, lines: pd.DataFrame, life: float, colour: str, loss: float = 20.0, upto: float = 2500.0
+):
+    """The loss of one cell with the straight line of each stop carried on to the end-of-life loss.
+
+    The thin dark line is what the cell did. Each dashed blue line starts at its stop, which is named under it, and ends
+    at the cycle where it reaches the end-of-life loss or at the edge of the axis; the hollow diamond is the observed
+    end of life.
+
+    Args:
+        curve: Rows with ``cycle`` and ``loss`` for the cell.
+        lines: The output of :func:`bayes.baseline.fitted_lines`, with ``stop``, ``loss0``, ``slope`` and ``crossing``.
+        life: The observed end of life, in cycles.
+        colour: Colour of the extrapolations.
+        loss: The loss, in points, that defines the end of life.
+        upto: Highest cycle drawn.
+
+    Returns:
+        The figure.
+    """
+    ends = lines.assign(
+        end=lambda d: d["crossing"].clip(upper=upto),
+        end_loss=lambda d: (d["loss0"] + d["slope"] * (d["crossing"].clip(upper=upto) - d["stop"])).clip(upper=loss),
+    )
+    marker = pd.DataFrame({"x": [life], "y": [loss]})
+    stops = pd.DataFrame(
+        {"x": lines["stop"], "y": lines["loss0"] - 3.2, "label": [f"Stop {int(v):,}" for v in lines["stop"]]}
+    )
+    named = pd.DataFrame({"x": [life - 40.0], "y": [loss + 1.6], "label": [f"End of life {int(life):,}"]})
+    return (
+        ggplot()
+        + geom_hline(yintercept=loss, color=SLATE, linetype="dotted", size=0.5)
+        + geom_line(aes("cycle", "loss"), data=curve[curve["cycle"] <= life], color=INK, size=OTHER_WEIGHT)
+        + geom_segment(
+            aes(x="stop", xend="end", y="loss0", yend="end_loss"),
+            data=ends,
+            color=colour,
+            linetype="dashed",
+            size=1.2,
+        )
+        + geom_point(aes("end", "end_loss"), data=ends, color=colour, shape=21, fill="white", size=1.8, stroke=0.7)
+        + geom_point(aes("x", "y"), data=marker, color=INK, shape=23, fill="white", size=3.0, stroke=0.9)
+        + label(stops, INK, 0.5, 4.6)
+        + label(named, INK, 1.0, 4.6)
+        + scale_x_continuous(limits=[0, upto], breaks=[0, 500, 1000, 1500, 2000, 2500])
+        + scale_y_continuous(limits=[0, loss + 3.0])
+        + labs(x="Cycle", y="Capacity lost (points)")
+        + site_theme()
         + canvas(440, 300)
     )
