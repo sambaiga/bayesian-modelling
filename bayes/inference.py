@@ -112,3 +112,26 @@ def rank_histogram(draws: np.ndarray, bins: int = 20) -> pd.DataFrame:
             "expected": length / bins,
         }
     )
+
+
+def power_scaling(idata: Any, threshold: float = 0.05) -> dict[str, float | str]:
+    """Sensitivity of a fit to its prior and to its likelihood by power-scaling (Kallioinen et al., 2024).
+
+    The posterior is recomputed with the prior, and then with the likelihood, raised to powers just below and above one,
+    by importance weights, and the change is summarised as a distance. When both sensitivities exceed ``threshold`` the
+    prior and the data pull the posterior in different directions, which ArviZ reports as a potential prior-data
+    conflict; a notable prior sensitivity alone means a strong prior or weak data.
+
+    Args:
+        idata: Inference data with the posterior, the log likelihood and the log prior (``pm.compute_log_likelihood``
+            and ``pm.compute_log_prior`` after sampling).
+        threshold: Sensitivity above which a change is called notable.
+
+    Returns:
+        ``prior`` and ``likelihood`` sensitivity of the first parameter and the ``diagnosis`` text of ArviZ.
+    """
+    from arviz_stats import psense_summary  # imported here because only this check needs it
+
+    table = psense_summary(idata, threshold=threshold)
+    row = table.iloc[0]
+    return {"prior": float(row["prior"]), "likelihood": float(row["likelihood"]), "diagnosis": str(row["diagnosis"])}

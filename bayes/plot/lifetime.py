@@ -26,6 +26,7 @@ from lets_plot import (
     scale_color_manual,
     scale_fill_manual,
     scale_linetype_manual,
+    scale_shape_manual,
     scale_x_continuous,
     scale_x_log10,
     scale_y_continuous,
@@ -583,6 +584,49 @@ def evidence_split(rows: pd.DataFrame, exposure: float):  # noqa: ANN201
         + scale_y_discrete(limits=order[::-1])
         + scale_x_continuous(limits=[0, 1.12], breaks=[0, 0.25, 0.5, 0.75, 1.0], format=".0%")
         + labs(x="Share of the posterior mean", y="")
+        + site_theme()
+        + theme(axis_text_y=element_text(size=11))
+        + canvas(440, 300)
+    )
+
+
+def sensitivity_dots(rows: pd.DataFrame, threshold: float = 0.05):  # noqa: ANN201
+    """Power-scaling sensitivity of the posterior to each prior and to the likelihood, against the notable level.
+
+    Args:
+        rows: One row for each prior with ``prior`` (name), ``weight`` (machine-years), ``sensitivity_prior`` and
+            ``sensitivity_likelihood``, in the order from top to bottom.
+        threshold: Sensitivity above which a change is called notable, drawn as a dotted reference.
+
+    Returns:
+        The figure: a filled blue point for the prior and a hollow slate point for the likelihood.
+    """
+    order = [f"{name} ({weight:g})" for name, weight in zip(rows["prior"], rows["weight"], strict=True)]
+    frame = pd.DataFrame(
+        {
+            "prior": np.tile(order, 2),
+            "value": np.concatenate([rows["sensitivity_prior"], rows["sensitivity_likelihood"]]),
+            "source": np.repeat(["Prior", "Likelihood"], len(order)),
+        }
+    )
+    top = float(frame["value"].max())
+    heads = pd.DataFrame({"x": [0.0, top * 0.55], "y": [len(order) + 0.7] * 2, "label": ["Prior", "Likelihood"]})
+    return (
+        ggplot(frame, aes("value", "prior"))
+        + geom_vline(xintercept=threshold, color=SLATE, linetype="dotted", size=0.6)
+        + geom_point(aes(color="source", shape="source", fill="source"), size=4.2, stroke=1.4)
+        + scale_color_manual(values={"Prior": BLUE, "Likelihood": SLATE})
+        + scale_fill_manual(values={"Prior": BLUE, "Likelihood": "white"})
+        + scale_shape_manual(values={"Prior": 21, "Likelihood": 21})
+        + label(heads.iloc[[0]], BLUE, hjust=0.0, size=5.4)
+        + label(heads.iloc[[1]], SLATE, hjust=0.0, size=5.4)
+        + label(
+            pd.DataFrame({"x": [threshold + 0.004], "y": [0.35], "label": [f"Notable above {threshold:g}"]}),
+            SLATE,
+            size=5.0,
+        )
+        + scale_y_discrete(limits=order[::-1])
+        + labs(x="Sensitivity to a 1% change in the power", y="")
         + site_theme()
         + theme(axis_text_y=element_text(size=11))
         + canvas(440, 300)

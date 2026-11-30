@@ -145,3 +145,10 @@ def test_the_model_shown_in_the_post_is_the_package_model():
     packaged = lifetime.failure_model(shape, rate, failures, exposure)
     for point in ({"theta_log__": -2.0}, {"theta_log__": 0.3}):
         assert shown.compile_logp()(point) == pytest.approx(packaged.compile_logp()(point))
+
+
+def test_count_shares_counts_each_value_and_drops_the_larger_ones():
+    shares = lifetime.count_shares(np.array([0, 0, 1, 2, 7]), upper=2)
+    assert shares.tolist() == pytest.approx([0.4, 0.2, 0.2])
+    with pytest.raises(ValueError):
+        lifetime.count_shares(np.array([]), upper=2)

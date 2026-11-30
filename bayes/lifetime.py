@@ -206,6 +206,26 @@ def prior_failures(
     return np.bincount(counts[counts <= upper], minlength=upper + 1) / draws
 
 
+def count_shares(counts: np.ndarray, upper: int) -> np.ndarray:
+    """Share of predictive draws for each number of failures, from zero to ``upper``, from the draws of PyMC.
+
+    Args:
+        counts: Simulated numbers of failures, such as ``pm.sample_prior_predictive`` or
+            ``pm.sample_posterior_predictive`` return for the observed variable.
+        upper: Largest number of failures to report.
+
+    Returns:
+        Array of length ``upper + 1`` with the share of draws for each count; larger counts are not reported.
+
+    Raises:
+        ValueError: If there are no draws or ``upper`` is negative.
+    """
+    values = np.asarray(counts).astype(int).ravel()
+    if values.size == 0 or upper < 0:
+        raise ValueError("there must be draws and a non-negative upper count")
+    return np.bincount(values[values <= upper], minlength=upper + 1) / values.size
+
+
 def exact_probability(shape: float, rate: float, years: float) -> float:
     """Exact probability of failure within ``years`` under a Gamma posterior, from its closed form.
 

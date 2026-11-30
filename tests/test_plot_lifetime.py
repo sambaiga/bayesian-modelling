@@ -99,3 +99,15 @@ def test_evidence_split_prints_the_share_of_the_pilot_for_each_prior():
     rows = pd.DataFrame({"prior": ["Weak", "Engineer"], "weight": [1.0, 40.0]})
     labels = labels_of(lifetime.evidence_split(rows, 2.85))
     assert {"74%", "7%", "Weight of the prior", "Weight of the pilot"} <= labels
+
+
+def test_sensitivity_dots_names_the_two_sources_and_the_notable_level():
+    rows = pd.DataFrame(
+        {
+            "prior": ["Weak", "Engineer"],
+            "weight": [1.0, 40.0],
+            "sensitivity_prior": [0.01, 0.23],
+            "sensitivity_likelihood": [0.2, 0.06],
+        }
+    )
+    assert {"Prior", "Likelihood", "Notable above 0.05"} <= labels_of(lifetime.sensitivity_dots(rows))
