@@ -276,5 +276,5 @@ def test_extrapolation_cuts_a_line_that_runs_off_the_axis_and_marks_the_observed
     segment = [layer for layer in spec["layers"] if layer["geom"] == "segment"][0]["data"]
     assert list(segment["end"]) == [2500.0, 1800.0]  # the slow line is cut at the edge, the other ends at the crossing
     assert list(segment["end_loss"]) == pytest.approx([7.0, 20.0])  # where each line is when it ends
-    assert [layer for layer in spec["layers"] if layer["geom"] == "point"][-1]["data"]["x"] == [1900.0]
+    assert list([layer for layer in spec["layers"] if layer["geom"] == "point"][-1]["data"]["x"]) == [1900.0]
     assert "<svg" in inline_svg(figure)

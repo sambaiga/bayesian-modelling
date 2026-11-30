@@ -85,6 +85,37 @@ def references(
     return pd.concat(rows, ignore_index=True) if rows else pd.DataFrame()
 
 
+def by_group(
+    frame: pd.DataFrame,
+    table: pd.DataFrame,
+    shares: tuple[float, ...],
+    group: str = "CellType",
+    window: int = 100,
+    seed: int = 0,
+    draws: int = 1000,
+) -> pd.DataFrame:
+    """Score the references on each group of cells as one batch, with the stops of the share of cells failed in it.
+
+    Args:
+        frame: Rows with ``cell``, ``cycle`` and ``soh`` for every cell.
+        table: One row for each cell with ``cell``, ``eol`` and the column ``group``.
+        shares: Shares of failed cells at which each group is stopped.
+        group: Column whose groups are the batches, such as the physical batch of the laboratory.
+        window: Number of cycles of the line.
+        seed: Seed of the draws of the line.
+        draws: Draws of the line for each cell.
+
+    Returns:
+        The output of :func:`references` for every group, with ``group``.
+    """
+    scores = []
+    for name, members in table.groupby(group, sort=True):
+        stops = stops_by_failures(members["eol"].to_numpy(), shares)
+        part = frame[frame["cell"].isin(members["cell"])]
+        scores.append(references(part, members, stops, window, seed, draws=draws).assign(group=name))
+    return pd.concat(scores, ignore_index=True)
+
+
 def random_batches(
     frame: pd.DataFrame,
     table: pd.DataFrame,
