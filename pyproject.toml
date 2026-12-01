@@ -75,6 +75,9 @@ packages = ["bayes"]
 [tool.pytest.ini_options]
 norecursedirs = ["notebook"]
 addopts = "--cov=bayes --cov-report=term-missing --cov-report=xml --cov-config=.coveragerc --cov-fail-under=75"
+filterwarnings = [
+    "error:`pymc.compute_log_prior`:DeprecationWarning",  # use pymc.stats.compute_log_prior; the old name goes in 2027
+]
 
 [tool.ruff]
 target-version = "py311"

@@ -124,7 +124,7 @@ def power_scaling(idata: Any, threshold: float = 0.05) -> dict[str, float | str]
 
     Args:
         idata: Inference data with the posterior, the log likelihood and the log prior (``pm.compute_log_likelihood``
-            and ``pm.compute_log_prior`` after sampling).
+            and ``pm.stats.compute_log_prior`` after sampling).
         threshold: Sensitivity above which a change is called notable.
 
     Returns:
