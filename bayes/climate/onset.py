@@ -90,6 +90,42 @@ def first_onset(
     return None, "no_onset"
 
 
+def _season_rain(series: pd.Series, season: int, lookahead_days: int) -> np.ndarray:
+    """Daily rain of one season, from the look-back before 1 November to the end of the look-ahead, ``NaN`` if unseen.
+
+    Args:
+        series: Daily rainfall of one region indexed by date.
+        season: Year of the 1 November that starts the season.
+        lookahead_days: Days after the window that a trigger of its last day can be confirmed with.
+
+    Returns:
+        The array that :func:`first_onset` reads.
+    """
+    begin = pd.Timestamp(season, 11, 1)
+    days = pd.date_range(
+        begin - pd.Timedelta(days=LOOKBACK_DAYS), begin + pd.Timedelta(days=WINDOW_DAYS + lookahead_days - 1)
+    )
+    return series.reindex(days).to_numpy()
+
+
+def first_trigger(rain: np.ndarray, trigger_mm: float = TRIGGER_MM) -> int | None:
+    """The first day of the window on which the rain of the last three days reaches the trigger, confirmed or not.
+
+    Args:
+        rain: Daily rainfall as read by :func:`first_onset`, with ``NaN`` for a day that is not observed.
+        trigger_mm: Rain of three days that triggers the search for a confirmation.
+
+    Returns:
+        The day counted from the first day of the window, as in :func:`first_onset`, or ``None`` when no day of the
+        window triggers.
+    """
+    rain = np.asarray(rain, dtype=float)
+    wet_window = np.lib.stride_tricks.sliding_window_view(rain, LOOKBACK_DAYS + 1)
+    triggered = ~np.isnan(wet_window).any(axis=1) & (np.nansum(wet_window, axis=1) >= trigger_mm)
+    days = np.flatnonzero(triggered[:WINDOW_DAYS])
+    return int(days[0]) if days.size else None
+
+
 def onset_table(
     daily: pd.DataFrame,
     first: int = 1981,
@@ -125,11 +161,7 @@ def onset_table(
             "rainfall_mm"
         ]
         for season in range(first, last + 1):
-            begin = pd.Timestamp(season, 11, 1)
-            days = pd.date_range(
-                begin - pd.Timedelta(days=LOOKBACK_DAYS), begin + pd.Timedelta(days=WINDOW_DAYS + lookahead_days - 1)
-            )
-            rain = series.reindex(days).to_numpy()
+            rain = _season_rain(series, season, lookahead_days)
             window = rain[LOOKBACK_DAYS : LOOKBACK_DAYS + WINDOW_DAYS]
             if np.isnan(window).mean() > 1 - MIN_COVERAGE:
                 continue
@@ -223,3 +255,42 @@ def seasonal_independence(table: pd.DataFrame) -> dict[str, float]:
         "lag_one_correlation": correlation,
         "pairs": int(adjacent.size),
     }
+
+
+def first_triggers(
+    daily: pd.DataFrame, table: pd.DataFrame, lookahead_days: int = LOOKAHEAD_DAYS, trigger_mm: float = TRIGGER_MM
+) -> pd.DataFrame:
+    """For each season of the table, the day of its first trigger and whether that trigger was a false start.
+
+    A trigger is a false start when it is not the onset: the rain stopped, with a run of dry days, within the
+    look-ahead. A season without an onset has only false starts.
+
+    Args:
+        daily: Rows with ``region``, ``date`` and ``rainfall_mm``, as given to :func:`onset_table`.
+        table: The result of :func:`onset_table` for the same rainfall.
+        lookahead_days: The look-ahead that built the table.
+        trigger_mm: The trigger that built the table.
+
+    Returns:
+        One row for each row of the table with ``region``, ``season``, ``trigger`` (days elapsed at the first
+        trigger, so that 1 is 1 November, ``NaN`` when none), ``time`` (days elapsed at the onset, as in the table),
+        ``event`` and ``false_start``.
+    """
+    rows = []
+    for region, group in daily.groupby("region"):
+        unique = group.drop_duplicates("date")
+        series = unique.set_index(pd.to_datetime(unique["date"]))["rainfall_mm"]
+        for record in table[table["region"] == region].itertuples():
+            day = first_trigger(_season_rain(series, int(record.season), lookahead_days), trigger_mm)
+            elapsed = np.nan if day is None else day + 1.0
+            rows.append(
+                {
+                    "region": region,
+                    "season": record.season,
+                    "trigger": elapsed,
+                    "time": record.time,
+                    "event": bool(record.event),
+                    "false_start": (not np.isnan(elapsed)) and not (bool(record.event) and elapsed == record.time),
+                }
+            )
+    return pd.DataFrame(rows)
