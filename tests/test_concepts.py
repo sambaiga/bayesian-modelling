@@ -138,3 +138,18 @@ def test_the_workflow_colours_only_the_steps_of_the_post_and_refuses_a_missing_s
         concepts.workflow({1: "here"})
     with pytest.raises(ValueError, match="each step 1 to 9"):
         concepts.workflow({**none, 2: "soon"})
+
+
+def test_generative_story_names_the_three_parts_and_marks_the_observed_count():
+    from bayes.plot import learning
+
+    found = texts(learning.generative_story(observed=1))
+    assert "Prior belief" in found and "Failures" in found and any("Observed: d = 1" in text for text in found)
+    assert any("Gamma(4, 40)" in text for text in found) and "<svg" in diagram_svg(learning.generative_story())
+
+
+def test_sampler_walk_marks_the_tuning_steps_and_the_kept_draws():
+    from bayes.plot import learning
+
+    found = texts(learning.sampler_walk())
+    assert "Tuning" in found and "Kept draws" in found and "Posterior" in found

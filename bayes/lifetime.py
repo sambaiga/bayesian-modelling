@@ -11,6 +11,7 @@ from __future__ import annotations
 import numpy as np
 import pandas as pd
 import pymc as pm
+from scipy import stats
 
 DAYS_PER_YEAR = 365.25
 
@@ -59,6 +60,28 @@ def gamma_posterior(shape: float, rate: float, failures: int, exposure: float) -
     return shape + failures, rate + exposure
 
 
+def data_weight(rate: float, exposure: float) -> float:
+    """Share of the way that the pilot moves the mean of a Gamma prior of the failure rate towards its own estimate.
+
+    The posterior mean is a weighted average of the prior mean and the estimate of the pilot alone, ``failures /
+    exposure``. The prior weighs ``rate`` machine-years and the pilot ``exposure`` machine-years, so the pilot's share
+    is ``exposure / (rate + exposure)``: 0 means that the prior ignores the data and 1 that only the data count.
+
+    Args:
+        rate: Rate of the Gamma prior, which is the weight of the prior in machine-years.
+        exposure: Machine-years of the pilot.
+
+    Returns:
+        The weight of the pilot, between 0 and 1.
+
+    Raises:
+        ValueError: If the rate is not positive or the exposure is negative.
+    """
+    if rate <= 0 or exposure < 0:
+        raise ValueError("the prior rate must be positive and the exposure cannot be negative")
+    return exposure / (rate + exposure)
+
+
 def failure_model(shape: float, rate: float, failures: int, exposure: float) -> pm.Model:
     """The Gamma-Poisson model of the pilot, for the sampler.
 
@@ -101,6 +124,31 @@ def survival(theta: np.ndarray, years: np.ndarray) -> np.ndarray:
         The posterior predictive survival curve, one value for each time.
     """
     return np.exp(-np.outer(np.asarray(years, dtype=float), np.asarray(theta))).mean(axis=1)
+
+
+def survival_band(theta: np.ndarray, years: np.ndarray, level: float = 0.9) -> pd.DataFrame:
+    """Central interval of the survival probability at each time, over the posterior draws of the rate.
+
+    :func:`survival` averages over the draws; this keeps their spread, which is what is left to learn about a machine
+    after the pilot.
+
+    Args:
+        theta: Draws of the failure rate per machine-year.
+        years: Times in years.
+        level: Probability of the interval.
+
+    Returns:
+        One row for each time with ``years``, ``low`` and ``high``.
+
+    Raises:
+        ValueError: If the level is outside (0, 1).
+    """
+    if not 0.0 < level < 1.0:
+        raise ValueError("the level must lie between 0 and 1")
+    grid = np.asarray(years, dtype=float)
+    curves = np.exp(-np.outer(grid, np.asarray(theta, dtype=float)))
+    low, high = np.quantile(curves, [(1 - level) / 2, (1 + level) / 2], axis=1)
+    return pd.DataFrame({"years": grid, "low": low, "high": high})
 
 
 def lifetime_interval(theta: np.ndarray, level: float = 0.9) -> tuple[float, float, float]:
@@ -158,6 +206,26 @@ def prior_failures(
     return np.bincount(counts[counts <= upper], minlength=upper + 1) / draws
 
 
+def count_shares(counts: np.ndarray, upper: int) -> np.ndarray:
+    """Share of predictive draws for each number of failures, from zero to ``upper``, from the draws of PyMC.
+
+    Args:
+        counts: Simulated numbers of failures, such as ``pm.sample_prior_predictive`` or
+            ``pm.sample_posterior_predictive`` return for the observed variable.
+        upper: Largest number of failures to report.
+
+    Returns:
+        Array of length ``upper + 1`` with the share of draws for each count; larger counts are not reported.
+
+    Raises:
+        ValueError: If there are no draws or ``upper`` is negative.
+    """
+    values = np.asarray(counts).astype(int).ravel()
+    if values.size == 0 or upper < 0:
+        raise ValueError("there must be draws and a non-negative upper count")
+    return np.bincount(values[values <= upper], minlength=upper + 1) / values.size
+
+
 def exact_probability(shape: float, rate: float, years: float) -> float:
     """Exact probability of failure within ``years`` under a Gamma posterior, from its closed form.
 
@@ -188,3 +256,56 @@ def decision_tiles_data(rows: list[dict]) -> tuple[pd.DataFrame, dict[tuple[str,
         ("median", prior): f"{r['median']:.1f} ({r['low']:.1f} to {r['high']:.1f})" for prior, r in frame.iterrows()
     }
     return frame, labels
+
+
+def exact_rate_interval(failures: int, exposure: float, level: float = 0.9) -> tuple[float, float]:
+    """Exact central interval of a Poisson rate from the failures of a pilot, by the method of Garwood (1936).
+
+    The bounds invert the Poisson distribution: the lower bound is the rate at which seeing ``failures`` or more has
+    probability ``(1 - level) / 2``, the upper bound the rate at which seeing ``failures`` or fewer has that
+    probability. Both are quantiles of chi-squared distributions, so no sampling is needed.
+
+    Args:
+        failures: Number of failures in the pilot.
+        exposure: Machine-years of the pilot.
+        level: Coverage of the interval, between 0 and 1.
+
+    Returns:
+        The lower and upper bound of the failure rate per machine-year; the lower bound is zero when nothing failed.
+
+    Raises:
+        ValueError: If the exposure is not positive, the failures are negative or the level is outside (0, 1).
+    """
+    if exposure <= 0 or failures < 0:
+        raise ValueError("the exposure must be positive and the failures cannot be negative")
+    if not 0.0 < level < 1.0:
+        raise ValueError("the level must lie between 0 and 1")
+    tail = (1.0 - level) / 2.0
+    lower = 0.0 if failures == 0 else stats.chi2.ppf(tail, 2 * failures) / (2.0 * exposure)
+    upper = stats.chi2.ppf(1.0 - tail, 2 * failures + 2) / (2.0 * exposure)
+    return float(lower), float(upper)
+
+
+def repair_quantiles(theta: np.ndarray, years: float, repair: float, count: int = 100) -> np.ndarray:
+    """Equally likely values of the repair cost over the contract period, for a quantile dotplot.
+
+    The cost is ``repair * years * theta``. Quantile ``i`` is taken at probability ``(i + 0.5) / count``, so that each
+    value stands for the same share of the posterior, and ``k`` of ``count`` values above a price read as the
+    probability ``k / count`` that repairs cost more than the price.
+
+    Args:
+        theta: Draws of the failure rate per machine-year.
+        years: Length of the contract in years.
+        repair: Cost of one repair.
+        count: Number of values to return.
+
+    Returns:
+        The ``count`` quantiles of the cost, in increasing order.
+
+    Raises:
+        ValueError: If ``count`` is not positive.
+    """
+    if count <= 0:
+        raise ValueError("count must be positive")
+    probabilities = (np.arange(count) + 0.5) / count
+    return np.quantile(repair * years * np.asarray(theta, dtype=float), probabilities)
