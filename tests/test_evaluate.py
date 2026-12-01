@@ -209,3 +209,16 @@ def test_phi_sensitivity_scores_partial_pooling_under_each_prior_on_the_same_win
     assert result.windows["p_below"].between(0.0, 1.0).all()
     with pytest.raises(ValueError):
         evaluate.phi_sensitivity(train, held, scaler, FEATURES, (100,), 60, tiny, tmp_path, priors, trained)
+
+
+def test_end_of_life_probability_pairs_each_cell_with_its_observed_crossing(cells, tmp_path):
+    settings = {"draws": 30, "tune": 30, "chains": 2}
+    subset = cells[cells["cell"].isin(["X0", "X1", "Y0"])]
+    table = evaluate.end_of_life_probability(subset, FEATURES, "complete", tmp_path, settings, threshold=85.0, draws=50)
+    assert set(table["cell"]) == {"X0", "X1", "Y0"} and table["p_below"].between(0, 1).all()
+    for cell, part in table.groupby("cell"):
+        below = subset[(subset["cell"] == cell) & (subset["soh"] < 85.0)]["cycle"]
+        expected = float(below.min()) if len(below) else np.nan
+        assert part["crossing"].iloc[0] == pytest.approx(expected, nan_ok=True)
+    with pytest.raises(ValueError):
+        evaluate.end_of_life_probability(cells, FEATURES, "bogus", tmp_path, settings)

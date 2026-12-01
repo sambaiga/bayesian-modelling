@@ -152,3 +152,57 @@ def test_count_shares_counts_each_value_and_drops_the_larger_ones():
     assert shares.tolist() == pytest.approx([0.4, 0.2, 0.2])
     with pytest.raises(ValueError):
         lifetime.count_shares(np.array([]), upper=2)
+
+
+def test_pilot_to_date_counts_only_the_failures_seen_and_stops_the_failed_machine():
+    failures, exposure = lifetime.pilot_to_date(12, 30, [40])
+    assert failures == 0 and exposure == pytest.approx(12 * 30 / 365.25)
+    failures, exposure = lifetime.pilot_to_date(12, 60, [40])
+    assert failures == 1 and exposure == pytest.approx((11 * 60 + 40) / 365.25)
+    with pytest.raises(ValueError):
+        lifetime.pilot_to_date(12, -1, [40])
+
+
+def test_settling_starts_at_the_current_probability_and_settles_more_often_with_more_pilot():
+    from scipy import stats
+
+    generator = np.random.default_rng(0)
+    shape, rate, break_even = 5.0, 42.85, 1 / 9.0
+    table = lifetime.settling(shape, rate, np.array([0.0, 3.0, 12.0, 48.0]), break_even, generator, draws=20000)
+    now = float(stats.gamma.sf(break_even, shape, scale=1 / rate))
+    assert table["median"].iloc[0] == pytest.approx(now) and table["lower"].iloc[0] == pytest.approx(now)
+    assert table["settled"].is_monotonic_increasing and table["settled"].iloc[0] == 0.0
+    assert (table["lower"] <= table["median"]).all() and (table["median"] <= table["upper"]).all()
+    with pytest.raises(ValueError):
+        lifetime.settling(shape, rate, np.array([-1.0]), break_even, generator)
+
+
+def test_updating_one_month_at_a_time_gives_the_same_posterior_as_updating_once():
+    shape, rate = 4.0, 40.0
+    one = lifetime.gamma_posterior(shape, rate, 1, lifetime.exposure_years(12, 91, [40]))
+    f1, t1 = lifetime.pilot_to_date(12, 30, [40])
+    f2, t2 = lifetime.pilot_to_date(12, 91, [40])
+    first = lifetime.gamma_posterior(shape, rate, f1, t1)
+    second = lifetime.gamma_posterior(first[0], first[1], f2 - f1, t2 - t1)
+    assert second == pytest.approx(one)
+
+
+def test_the_average_updated_probability_stays_at_the_current_one_whatever_the_extra_pilot():
+    from scipy import stats
+
+    shape, rate, break_even = 5.0, 42.85, 1 / 9.0
+    now = float(stats.gamma.sf(break_even, shape, scale=1 / rate))
+    table = lifetime.settling(
+        shape, rate, np.array([0.0, 6.0, 24.0]), break_even, np.random.default_rng(3), draws=200000
+    )
+    assert table["mean"].to_numpy() == pytest.approx(now, abs=0.005)  # a posterior probability is a martingale
+
+
+def test_updating_path_starts_at_the_prior_ends_at_the_posterior_and_narrows():
+    path = lifetime.updating_path(1.0, 1.0, 12, [40], 91)
+    assert path["mean"].iloc[0] == pytest.approx(1.0) and len(path) == 92
+    exact = lifetime.gamma_posterior(1.0, 1.0, 1, lifetime.exposure_years(12, 91, [40]))
+    assert path["mean"].iloc[-1] == pytest.approx(exact[0] / exact[1])
+    assert (path["upper"] - path["lower"]).iloc[-1] < (path["upper"] - path["lower"]).iloc[0]
+    with pytest.raises(ValueError):
+        lifetime.updating_path(4.0, 40.0, 12, [40], 91, level=1.0)

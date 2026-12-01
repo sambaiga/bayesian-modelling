@@ -5,6 +5,7 @@ from __future__ import annotations
 from pathlib import Path
 import urllib.request
 
+import numpy as np
 import pandas as pd
 
 from bayes.regression.hierarchical import state_of_health
@@ -60,3 +61,32 @@ def split(frame: pd.DataFrame, held_out: list[str]) -> tuple[pd.DataFrame, pd.Da
         raise ValueError(f"cells not in the data: {sorted(missing)}")
     mask = frame["cell"].isin(held_out)
     return frame[~mask].reset_index(drop=True), frame[mask].reset_index(drop=True)
+
+
+NOT_DIAGNOSTICS = ("cycle", "soh", "capacity", "nominal_capacity", "event", "charge_energy", "discharge_energy")
+
+
+def rank_candidates(path: Path, cell_type: str = "CS2", exclude: tuple[str, ...] = NOT_DIAGNOSTICS) -> pd.DataFrame:
+    """Rank every candidate diagnostic by how strongly it moves with the state of health inside each cell.
+
+    The measure is the absolute Spearman correlation with the state of health, computed within each cell so that
+    differences between cells do not count, and averaged over the cells. Columns that measure the capacity itself are
+    excluded, because they would only restate the target.
+
+    Args:
+        path: File of the cycle features, with ``BatteryID`` and ``CellType``.
+        cell_type: Chemistry whose cells are used.
+        exclude: Columns that are not diagnostics.
+
+    Returns:
+        One row for each candidate with ``feature``, ``rho`` (mean absolute rank correlation) and ``rank`` (1 is the
+        strongest), best first. Candidates that are constant in a cell are dropped.
+    """
+    raw = pd.read_parquet(path)
+    raw = raw[raw["CellType"] == cell_type]
+    columns = [name for name in raw.columns if name not in exclude and raw[name].dtype.kind in "fi"]
+    per_cell = {
+        cell: part[[*columns, "soh"]].rank().corr().loc[columns, "soh"].abs() for cell, part in raw.groupby("BatteryID")
+    }
+    rho = pd.DataFrame(per_cell).dropna().mean(axis=1).sort_values(ascending=False)
+    return pd.DataFrame({"feature": rho.index, "rho": rho.to_numpy(), "rank": np.arange(1, len(rho) + 1)})

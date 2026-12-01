@@ -31,6 +31,7 @@ from lets_plot import (
     scale_x_log10,
     scale_y_continuous,
     scale_y_discrete,
+    scale_y_log10,
     theme,
 )
 import numpy as np
@@ -687,5 +688,140 @@ def sensitivity_dots(rows: pd.DataFrame, threshold: float = 0.05):  # noqa: ANN2
         + labs(x="Sensitivity to a 1% change in the power", y="")
         + site_theme()
         + theme(axis_text_y=element_text(size=11))
+        + canvas(440, 300)
+    )
+
+
+def updating_paths(paths: dict[str, pd.DataFrame], subject: str, failure_days: list[int]):  # noqa: ANN201
+    """Posterior mean and interval of the failure rate through the pilot, for each prior, on a logarithmic axis.
+
+    Args:
+        paths: The output of :func:`bayes.lifetime.updating_path` for each prior.
+        subject: Name of the prior that the post is about, drawn in blue; the others are slate.
+        failure_days: Days of the failures, marked by an orange dotted line.
+
+    Returns:
+        The figure: a band and a mean line for each prior, so that a prior that holds shows as a flat band and a weak
+        prior as a band that narrows and moves.
+    """
+    names = list(paths)
+    frame = pd.concat([part.assign(prior=name) for name, part in paths.items()], ignore_index=True)
+    colours = {name: BLUE if name == subject else SLATE for name in names}
+    fills = {name: tint(BLUE, 0.78) if name == subject else tint(SLATE, 0.78) for name in names}
+    last = frame[frame["day"] == frame["day"].max()].set_index("prior")
+    ends = pd.DataFrame(
+        {"x": float(frame["day"].max()) + 2.0, "y": [float(last.loc[name, "mean"]) for name in names], "label": names}
+    )
+    ribbons = [
+        geom_ribbon(
+            aes(x="day", ymin="lower", ymax="upper"),
+            data=frame[frame["prior"] == name],
+            fill=fills[name],
+            size=0,
+            inherit_aes=False,
+        )
+        for name in names
+    ]
+    marks = pd.DataFrame(
+        {
+            "x": [float(day) + 1.5 for day in failure_days],
+            "y": [float(frame["lower"].min()) * 1.1],
+            "label": [f"Failure, day {day}" for day in failure_days],
+        }
+    )
+    figure = ggplot(frame, aes("day", "mean", color="prior"))
+    for ribbon in ribbons:
+        figure = figure + ribbon
+    for day in failure_days:
+        figure = figure + geom_vline(xintercept=day, color=ORANGE, linetype="dotted", size=0.8)
+    return (
+        figure
+        + geom_line(size=1.5)
+        + scale_color_manual(values=colours)
+        + label(ends, INK, size=5.2)
+        + label(marks, "#B3471B", size=5.0)
+        + scale_x_continuous(limits=[0, float(frame["day"].max()) * 1.28])
+        + scale_y_log10()
+        + labs(x="Day of the pilot", y="Failure rate (log scale)")
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def settling_band(frame: pd.DataFrame):  # noqa: ANN201
+    """Probability that the contract pays off after extra months of pilot, with the spread over possible pilots.
+
+    Args:
+        frame: The output of :func:`bayes.lifetime.settling`, with ``extra`` in machine-years, which equal months for
+            twelve machines.
+
+    Returns:
+        The figure: the average in blue, which stays at the current probability, the central band pale, and the levels
+        0.1 and 0.9 dotted.
+    """
+    names = pd.DataFrame(
+        {
+            "x": [float(frame["extra"].max()) * 0.98] * 2,
+            "y": [0.93, 0.07],
+            "label": ["Settled: pays off", "Settled: does not"],
+        }
+    )
+    start = pd.DataFrame(
+        {
+            "x": [float(frame["extra"].max()) * 0.02],
+            "y": [float(frame["mean"].iloc[0]) + 0.05],
+            "label": [f"Average stays at {frame['mean'].iloc[0]:.2f}"],
+        }
+    )
+    return (
+        ggplot(frame, aes("extra"))
+        + geom_hline(yintercept=0.9, color=SLATE, linetype="dotted", size=0.5)
+        + geom_hline(yintercept=0.1, color=SLATE, linetype="dotted", size=0.5)
+        + geom_ribbon(aes(ymin="lower", ymax="upper"), fill=tint(BLUE, 0.78), size=0)
+        + geom_line(aes(y="mean"), color=BLUE, size=1.5)
+        + label(names, SLATE, hjust=1.0, size=5.0)
+        + label(start, BLUE, size=5.2)
+        + scale_y_continuous(limits=[0, 1], breaks=[0, 0.25, 0.5, 0.75, 1])
+        + labs(x="Extra months of pilot of the twelve machines", y="Probability that the contract pays off")
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def settled_share(frame: pd.DataFrame, subject: str | None = None):  # noqa: ANN201
+    """Share of the pilots that might happen after which the decision is settled, against the extra months.
+
+    Args:
+        frame: The output of :func:`bayes.lifetime.settling`, with a ``prior`` column to draw one line for each prior.
+        subject: Name of the prior that the post is about, drawn in blue; the others are slate.
+
+    Returns:
+        The figure: one line for each prior, labelled at its end with the share at the largest amount.
+    """
+    if "prior" not in frame:
+        frame = frame.assign(prior="All")
+    names = list(dict.fromkeys(frame["prior"]))
+    last = frame.sort_values("extra").groupby("prior").tail(1).set_index("prior").loc[names]
+    ys = spread([float(last.loc[name, "settled"]) for name in names], 0.08)
+    ends = pd.DataFrame(
+        {
+            "x": float(frame["extra"].max()) + 0.4,
+            "y": ys,
+            "label": [
+                f"{name}: {last.loc[name, 'settled']:.0%}" if name != "All" else f"{last.loc[name, 'settled']:.0%}"
+                for name in names
+            ],
+        }
+    )
+    colours = {name: BLUE if name == (subject or names[0]) else SLATE for name in names}
+    return (
+        ggplot(frame, aes("extra", "settled", color="prior"))
+        + geom_line(size=1.5)
+        + scale_color_manual(values=colours)
+        + label(ends, INK, size=5.2)
+        + scale_x_continuous(limits=[0, float(frame["extra"].max()) * 1.3])
+        + scale_y_continuous(limits=[0, 1], breaks=[0, 0.25, 0.5, 0.75, 1], format=".0%")
+        + labs(x="Extra months of pilot of the twelve machines", y="Share of pilots that settle the decision")
+        + site_theme()
         + canvas(440, 300)
     )
