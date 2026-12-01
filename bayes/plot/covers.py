@@ -1,8 +1,10 @@
-"""Card images of the agriculture series, drawn from the numbers of the posts and not from a template.
+"""Card images of the agriculture and battery posts, drawn from the numbers of the posts and not from a template.
 
 A card is 1200 by 630 pixels, the size of the images of the other posts. Each card shows the result of its post on
 one set of axes: the planting day that the dipole moves (Part 2) and the plans of the record and of the model in two
-seasons (Part 3). Colour follows the roles of the site: blue for the model, slate for the record, orange for the onset.
+seasons (Part 3); the battery card shows which lives a test that stops early has seen. Colour follows the roles of the
+site: blue for the model, slate for the record, orange for the onset, and the chemistries of the battery posts in their
+own blue and orange.
 Every function returns a closed matplotlib figure and reads nothing from a file.
 """
 
@@ -14,6 +16,7 @@ import matplotlib as mpl
 from matplotlib.font_manager import FontProperties
 import matplotlib.pyplot as plt
 import numpy as np
+import pandas as pd
 
 from .concepts import HAIRLINE, MEDIUM, ORANGE_TEXT, TEXT, WALL, tint
 from .theme import BLUE, INK, ORANGE, SLATE
@@ -236,4 +239,107 @@ def two_seasons(rows: list[dict[str, Any]]) -> plt.Figure:
             va="center",
             font=MEDIUM,
         )
+    return fig
+
+
+def early_stop(lives: pd.DataFrame, stop: float, colours: dict[str, str] | None = None) -> plt.Figure:
+    """The end of life of each cell, with the ones that a test stopping at a cycle has seen and the ones still running.
+
+    Each cell is a row, grouped by chemistry. A filled point is an end of life that the test saw. A cell that was still
+    running at the stop is held at the stop by a ring, and a dotted line runs on to the end of life that the test did
+    not see.
+
+    Args:
+        lives: Rows with ``cell``, ``chemistry`` and ``eol``, the cycle at which the cell first crossed the limit.
+        stop: The cycle at which the test stops.
+        colours: Colour of each chemistry in the order of the groups; blue then orange by default.
+
+    Returns:
+        The figure.
+
+    Raises:
+        ValueError: If there are no cells, or if no end of life lies on either side of the stop.
+    """
+    if lives.empty:
+        raise ValueError("the card needs at least one cell")
+    if not ((lives["eol"] <= stop).any() and (lives["eol"] > stop).any()):
+        raise ValueError("the stop must separate lives that are seen from lives that are not")
+    groups = list(dict.fromkeys(lives["chemistry"]))
+    palette = colours or dict(zip(groups, (BLUE, ORANGE, SLATE), strict=False))
+    low, high = 450.0, float(max(1500.0, np.ceil(lives["eol"].max() / 100) * 100))
+    left, right, axis = 210.0, 1130.0, 150.0
+
+    def px(cycle: float) -> float:
+        return left + (cycle - low) / (high - low) * (right - left)
+
+    fig, ax = _canvas()
+    top, step, gap = 540.0, 25.0, 16.0
+    row = top
+    seen = int((lives["eol"] <= stop).sum())
+    running = len(lives) - seen
+    for number, name in enumerate(groups):
+        cells = lives[lives["chemistry"] == name].sort_values("eol")
+        first = row
+        for record in cells.itertuples():
+            ended = float(record.eol)
+            colour = palette[name]
+            if ended <= stop:
+                ax.plot([px(low), px(ended)], [row, row], color=tint(colour, 0.55), lw=1.6, zorder=2)
+                ax.plot(px(ended), row, "o", ms=11, mfc=colour, mec="white", mew=1.4, zorder=5)
+            else:
+                ax.plot([px(low), px(stop)], [row, row], color=tint(colour, 0.55), lw=1.6, zorder=2)
+                ax.plot([px(stop), px(ended)], [row, row], color=SLATE, lw=1.6, ls=(0, (1, 3)), zorder=2)
+                ax.plot(px(ended), row, "o", ms=9, mfc="white", mec=SLATE, mew=1.5, zorder=4)
+                ax.plot(px(stop), row, "o", ms=11, mfc="white", mec=INK, mew=2.0, zorder=6)
+            row -= step
+        label_colour = ORANGE_TEXT if palette[name] == ORANGE else palette[name]
+        _write(
+            ax,
+            left - 22,
+            (first + row + step) / 2,
+            name,
+            colour=label_colour,
+            font=MEDIUM,
+            fontsize=16,
+            ha="right",
+            va="center",
+        )
+        if number < len(groups) - 1:
+            row -= gap
+    bottom = row + step
+    ax.plot([px(stop)] * 2, [axis + 20, top + 28], color=SLATE, lw=1.6, ls=(0, (4, 3)), zorder=3)
+    _write(
+        ax,
+        px(stop),
+        top + 46,
+        f"Test stops at {stop:.0f} cycles",
+        colour=SLATE,
+        font=MEDIUM,
+        fontsize=14,
+        ha="center",
+        va="center",
+    )
+    ax.plot([px(low), px(high)], [axis, axis], color=SLATE, lw=1.2, solid_capstyle="butt")
+    for tick in range(500, int(high) + 1, 200):
+        ax.plot([px(tick)] * 2, [axis, axis - 7], color=SLATE, lw=1.2)
+        _write(ax, px(tick), axis - 26, f"{tick:,}", colour=SLATE, ha="center", va="center")
+    _write(
+        ax,
+        (left + right) / 2,
+        axis - 62,
+        "Cycle of the first crossing of the end-of-life limit",
+        colour=INK,
+        font=MEDIUM,
+        ha="center",
+        va="center",
+    )
+    key_x, key_y = px(stop) + 150, top - 12
+    ax.plot(key_x, key_y, "o", ms=11, mfc=BLUE, mec="white", mew=1.4, zorder=5)
+    _write(ax, key_x + 22, key_y, f"{seen} lives seen", colour=INK, font=MEDIUM, fontsize=15, va="center")
+    ax.plot(key_x, key_y - 44, "o", ms=11, mfc="white", mec=INK, mew=2.0, zorder=5)
+    _write(
+        ax, key_x + 22, key_y - 44, f"{running} cells still running", colour=INK, font=MEDIUM, fontsize=15, va="center"
+    )
+    _write(ax, key_x + 22, key_y - 68, "the longest lives of the batch", colour=SLATE, va="center")
+    del bottom
     return fig
