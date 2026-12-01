@@ -264,3 +264,39 @@ def test_loo_by_cell_sums_to_the_total_of_the_fit_and_checks_the_length():
     assert table["elpd"].sum() == pytest.approx(float(total.elpd_loo if hasattr(total, "elpd_loo") else total.elpd))
     with pytest.raises(ValueError, match="one cell for each observation"):
         hier.loo_by_cell({"model": idata}, cells[:5])
+
+
+def test_the_model_shown_in_part_two_is_the_complete_pooling_package_model():
+    """The code printed in the post must give the same log probability as the package model at several points."""
+    rng = np.random.default_rng(0)
+    cycles = np.tile(np.linspace(0, 900, 30), 2)
+    frame = pd.DataFrame(
+        {
+            "cell": np.repeat(["a", "b"], 30),
+            "CellType": "T",
+            "cycle": cycles,
+            "d1": rng.normal(size=60),
+            "d2": rng.normal(size=60),
+            "y": np.clip(0.88 - 0.0002 * cycles + 0.01 * rng.normal(size=60), 0.05, 0.95),
+        }
+    )
+    features = ["d1", "d2"]
+    scaler = StandardScaler().fit(frame[features])
+    packaged = hier.hierarchical_model(frame, scaler, features, "complete")
+    with pm.Model(coords={"feature": features, "obs": np.arange(len(frame))}) as shown:
+        cycle = pm.Data("cycle", frame["cycle"].to_numpy() / 1000.0, dims="obs")
+        inputs = pm.Data("diagnostics", scaler.transform(frame[features]), dims=("obs", "feature"))
+        alpha = pm.Normal("alpha", 2.0, 1.0)
+        rate = pm.math.exp(pm.Normal("loglambda", np.log(5.0), 0.5))
+        amplitude = pm.HalfNormal("amplitude", 1.0)
+        beta = pm.Normal("beta", 0.0, 0.2, dims="feature")
+        phi = pm.LogNormal("phi", np.log(100.0), 1.0)
+        eta = alpha - amplitude * (1 - pm.math.exp(-rate * cycle)) + pm.math.dot(inputs, beta)
+        mean = pm.math.invlogit(eta)
+        pm.Beta("y", mean * phi, (1 - mean) * phi, observed=frame["y"].to_numpy(), dims="obs")
+    shown_logp, packaged_logp = shown.compile_logp(), packaged.compile_logp()
+    for _ in range(3):
+        point = {
+            name: value + rng.normal(scale=0.1, size=np.shape(value)) for name, value in shown.initial_point().items()
+        }
+        assert shown_logp(point) == pytest.approx(packaged_logp(point))

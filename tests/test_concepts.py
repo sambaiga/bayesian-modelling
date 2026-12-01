@@ -153,3 +153,15 @@ def test_sampler_walk_marks_the_tuning_steps_and_the_kept_draws():
 
     found = texts(learning.sampler_walk())
     assert "Tuning" in found and "Kept draws" in found and "Posterior" in found
+
+
+def test_signals_to_features_names_the_four_diagnostics_and_the_model_structure_its_four_steps():
+    from bayes.plot import signals
+
+    found = texts(signals.signals_to_features())
+    assert "Four diagnostics of the cycle" in found and "Charging current" in found and "Discharge voltage" in found
+    assert "Crest factor (peak ÷ rms)" in found
+    assert {"Inputs", "Linear predictor", "Mean on (0, 1)", "Observation", "Blue: parts learned from the data"} <= set(
+        texts(signals.model_structure())
+    )
+    assert "<svg" in diagram_svg(signals.model_structure())

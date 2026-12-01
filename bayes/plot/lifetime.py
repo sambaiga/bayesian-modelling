@@ -128,11 +128,12 @@ def prior_check(shares: np.ndarray, observed: int, source: str = "prior"):  # no
     )
 
 
-def traces(draws: np.ndarray):  # noqa: ANN201
+def traces(draws: np.ndarray, ylabel: str = "Failure rate (per machine-year)"):  # noqa: ANN201
     """The draws of each chain against the iteration, with the marginal density of all draws at the right.
 
     Args:
         draws: Array of shape (chains, draws).
+        ylabel: Label of the vertical axis.
 
     Returns:
         The figure: one line for each chain, all in blue because the point is that they cannot be told apart.
@@ -149,7 +150,7 @@ def traces(draws: np.ndarray):  # noqa: ANN201
         ggplot(frame, aes("iteration", "rate"))
         + geom_line(aes(group="chain"), color=BLUE, size=0.5, alpha=0.7)
         + ggmarginal("r", size=0.22, layer=geom_density(color=BLUE, fill=tint(BLUE, 0.75), size=0.8))
-        + labs(x="Iteration", y="Failure rate (per machine-year)")
+        + labs(x="Iteration", y=ylabel)
         + site_theme()
         + canvas(440, 300)
     )
