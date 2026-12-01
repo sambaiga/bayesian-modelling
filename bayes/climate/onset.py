@@ -12,7 +12,7 @@ Days are counted from 1 November, so the first day of the window is day 0. A sur
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, NamedTuple
 
 import numpy as np
 import pandas as pd
@@ -294,3 +294,92 @@ def first_triggers(
                 }
             )
     return pd.DataFrame(rows)
+
+
+class SeasonStory(NamedTuple):
+    """The days of one season that the search for the onset reads, with the events that decide it.
+
+    Days are counted as elapsed, so that 1 is the first day of the window.
+    """
+
+    dates: pd.DatetimeIndex
+    rain: np.ndarray
+    trigger: int | None
+    trigger_days: tuple[int, int, int] | None
+    dry_start: int | None
+    dry_end: int | None
+    onset: int | None
+
+
+def season_story(
+    daily: pd.DataFrame,
+    region: str,
+    season: int,
+    trigger_mm: float = TRIGGER_MM,
+    dry_mm: float = DRY_MM,
+    dry_run_days: int = DRY_RUN_DAYS,
+    lookahead_days: int = LOOKAHEAD_DAYS,
+) -> SeasonStory:
+    """The rain of one season, its first trigger, the dry run that made it a false start, and the onset.
+
+    Args:
+        daily: Rows with ``region``, ``date`` and ``rainfall_mm``.
+        region: The region.
+        season: Year of the 1 November that starts the season.
+        trigger_mm: Rain of three days that triggers the search.
+        dry_mm: A day with less rain than this is dry.
+        dry_run_days: Length of a run of dry days that makes a trigger a false start.
+        lookahead_days: Days after the trigger in which a dry run is a false start.
+
+    Returns:
+        The dates and rain of the window, the day of the first trigger with its three days, the first dry run that
+        follows it and the day of the onset; a field is ``None`` when the season has no such event.
+
+    Raises:
+        ValueError: If the region has no rain record.
+    """
+    group = daily[daily["region"] == region].drop_duplicates("date")
+    if group.empty:
+        raise ValueError(f"no rainfall for the region {region!r}")
+    series = group.set_index(pd.to_datetime(group["date"]))["rainfall_mm"]
+    rain = _season_rain(series, season, lookahead_days)
+    window = rain[LOOKBACK_DAYS : LOOKBACK_DAYS + WINDOW_DAYS]
+    first = first_trigger(rain, trigger_mm)
+    onset, _ = first_onset(rain, trigger_mm, dry_mm, dry_run_days, lookahead_days)
+    dry_start = dry_end = None
+    trigger_days = None
+    if first is not None:
+        trigger_days = (first - 1, first, first + 1)  # elapsed days of the trigger: the day and the two before it
+        position = first + LOOKBACK_DAYS
+        dry = (rain < dry_mm).astype(int)
+        runs = np.lib.stride_tricks.sliding_window_view(dry, dry_run_days).all(axis=1)
+        reach = position + lookahead_days - dry_run_days + 1
+        starts = np.flatnonzero(runs[position + 1 : reach + 1]) + position + 1
+        if starts.size:
+            dry_start = int(starts[0]) - LOOKBACK_DAYS + 1
+            dry_end = dry_start + dry_run_days - 1
+    days = pd.date_range(pd.Timestamp(season, 11, 1), periods=WINDOW_DAYS)
+    return SeasonStory(
+        dates=days,
+        rain=window,
+        trigger=None if first is None else first + 1,
+        trigger_days=trigger_days,
+        dry_start=dry_start,
+        dry_end=dry_end,
+        onset=None if onset is None else onset + 1,
+    )
+
+
+def false_start_counts(starts: pd.DataFrame) -> pd.DataFrame:
+    """The seasons whose first trigger was a false start, for each region.
+
+    Args:
+        starts: The result of :func:`first_triggers`.
+
+    Returns:
+        One row for each region with ``region``, ``false_starts``, ``seasons`` and ``share``, the share of seasons,
+        the largest share first.
+    """
+    counts = starts.groupby("region")["false_start"].agg(false_starts="sum", seasons="size").reset_index()
+    counts["share"] = counts["false_starts"] / counts["seasons"]
+    return counts.sort_values("share", ascending=False).reset_index(drop=True)

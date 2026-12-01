@@ -118,15 +118,20 @@ def plant_days(
         (negative, BLUE, 4.2, "Negative dipole"),
     ):
         ax.plot(
-            [px(d) for d in days], [py(v) for v in values], color=colour, lw=width, solid_capstyle="round", zorder=4
+            [px(float(day)) for day in days],
+            [py(float(value)) for value in values],
+            color=colour,
+            lw=width,
+            solid_capstyle="round",
+            zorder=4,
         )
         best = int(np.argmin(values))
-        ax.plot(px(days[best]), py(values[best]), "o", ms=13, mfc="white", mec=colour, mew=2.6, zorder=6)
+        ax.plot(px(float(days[best])), py(float(values[best])), "o", ms=13, mfc="white", mec=colour, mew=2.6, zorder=6)
         above = colour == BLUE
         _write(
             ax,
-            px(days[best]),
-            py(values[best]) + (34 if above else -34),
+            px(float(days[best])),
+            py(float(values[best])) + (34 if above else -34),
             f"Day {days[best]:.0f}",
             colour=BLUE if above else INK,
             ha="center",
@@ -136,19 +141,21 @@ def plant_days(
         _write(  # each curve is named where the plot has room: the blue one at its left, the slate one at its rise
             ax,
             px(2) if above else px(84),
-            py(values[1]) + 30 if above else py(35.6),
+            py(float(values[1])) + 30 if above else py(35.6),
             label,
             colour=BLUE if above else INK,
             ha="left" if above else "right",
             va="center",
             font=MEDIUM,
         )
-    a = px(days[int(np.argmin(positive))])
-    b = px(days[int(np.argmin(negative))])
+    left_x = px(float(days[int(np.argmin(positive))]))
+    right_x = px(float(days[int(np.argmin(negative))]))
     y = top - 8
-    ax.plot([a, a, b, b], [y - 8, y, y, y - 8], color=INK, lw=1.4, zorder=3)
+    ax.plot([left_x, left_x, right_x, right_x], [y - 8, y, y, y - 8], color=INK, lw=1.4, zorder=3)
     gap = days[int(np.argmin(negative))] - days[int(np.argmin(positive))]
-    _write(ax, (a + b) / 2, y + 22, f"{gap:.0f} days later", colour=INK, ha="center", va="center", font=MEDIUM)
+    _write(
+        ax, (left_x + right_x) / 2, y + 22, f"{gap:.0f} days later", colour=INK, ha="center", va="center", font=MEDIUM
+    )
     return fig
 
 

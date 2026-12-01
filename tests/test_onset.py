@@ -198,3 +198,36 @@ def test_the_trigger_table_counts_a_false_start_and_a_censored_season_and_leaves
         ].iloc[0]
         == 40.0
     )
+
+
+def daily_frame(rain: np.ndarray, region: str = "A", year: int = 2000) -> pd.DataFrame:
+    begin = pd.Timestamp(year, 11, 1) - pd.Timedelta(days=onset.LOOKBACK_DAYS)
+    return pd.DataFrame({"region": region, "date": pd.date_range(begin, periods=rain.size), "rainfall_mm": rain})
+
+
+def test_the_season_story_finds_the_false_start_its_dry_run_and_the_later_onset():
+    rain = np.zeros(LENGTH)
+    rain[onset.LOOKBACK_DAYS + 5] = 25.0  # elapsed day 6: a fall that completes the trigger, then nothing
+    rain[onset.LOOKBACK_DAYS + 40 :] = 10.0  # the rains begin and last; the trigger completes on elapsed day 42
+    story = onset.season_story(daily_frame(rain), "A", 2000)
+    assert story.trigger == 6 and story.trigger_days == (4, 5, 6)
+    assert story.dry_start == 7 and story.dry_end == 13  # seven dry days begin the day after the fall
+    assert story.onset == 42 and story.rain.size == onset.WINDOW_DAYS and story.dates[0] == pd.Timestamp(2000, 11, 1)
+
+
+def test_a_season_that_never_triggers_has_no_trigger_dry_run_or_onset():
+    story = onset.season_story(daily_frame(np.zeros(LENGTH)), "A", 2000)
+    assert story.trigger is None and story.dry_start is None and story.onset is None
+
+
+def test_the_season_story_refuses_a_region_without_rain():
+    with pytest.raises(ValueError, match="no rainfall"):
+        onset.season_story(daily_frame(np.zeros(LENGTH)), "B", 2000)
+
+
+def test_false_start_counts_give_the_share_of_seasons_and_order_the_regions_by_it():
+    starts = pd.DataFrame({"region": ["A", "A", "A", "B", "B"], "false_start": [True, True, False, True, False]})
+    counts = onset.false_start_counts(starts)
+    assert counts["region"].tolist() == ["A", "B"]
+    assert counts["false_starts"].tolist() == [2, 1] and counts["seasons"].tolist() == [3, 2]
+    assert counts["share"].tolist() == pytest.approx([2 / 3, 0.5])
