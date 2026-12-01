@@ -59,6 +59,7 @@ def plant_days(
     negative: np.ndarray,
     record_day: float,
     onset_day: float,
+    season: int,
     low: float = 20.0,
     high: float = 40.0,
 ) -> plt.Figure:
@@ -70,6 +71,7 @@ def plant_days(
         negative: Expected loss after a negative dipole.
         record_day: The planting day of least loss under the record alone.
         onset_day: The onset of the season that the post opens with.
+        season: The year of that season.
         low: Bottom of the loss axis.
         high: Top of the loss axis; a curve above it is clipped.
 
@@ -101,13 +103,14 @@ def plant_days(
         ax, px(record_day), py(36.0) + 18, f"Record alone: day {record_day:.0f}", colour=SLATE, ha="center", va="center"
     )
     ax.plot([px(onset_day)] * 2, [bottom - 18, bottom + 42], color=ORANGE, lw=3.0, zorder=3)
+    late = px(onset_day) > right - 200  # near the end of the window the label sits to the left of the line
     _write(
         ax,
-        px(onset_day) + 12,
+        px(onset_day) + (-12 if late else 12),
         bottom + 30,
-        f"Onset in 1992: day {onset_day:.0f}",
+        f"Onset in {season}: day {onset_day:.0f}",
         colour=ORANGE_TEXT,
-        ha="left",
+        ha="right" if late else "left",
         va="center",
     )
     for values, colour, width, label in (
@@ -181,7 +184,8 @@ def two_seasons(rows: list[dict[str, Any]]) -> plt.Figure:
         ax.fill_between([px(row["onset"]), px(WINDOW)], low, high, color=tint(SLATE, 0.92), lw=0, zorder=1)
         ax.plot([px(row["onset"])] * 2, [low - 6, high + 6], color=ORANGE, lw=3.4, zorder=3)
         _write(ax, px(1) + 12, centre, "False start", colour=ORANGE_TEXT, ha="left", va="center")
-        _write(ax, px(WINDOW) - 12, centre, "Delay", colour=SLATE, ha="right", va="center")
+        if px(WINDOW) - px(row["onset"]) > 90:  # the label needs room beyond the onset line
+            _write(ax, px(WINDOW) - 12, centre, "Delay", colour=SLATE, ha="right", va="center")
         ax.plot(px(row["record_day"]), centre, "s", ms=15, mfc="white", mec=SLATE, mew=2.6, zorder=5)
         ax.plot(px(row["model_day"]), centre, "o", ms=17, mfc=BLUE, mec="white", mew=1.8, zorder=6)
         _write(ax, 48, centre + 16, f"{row['season']}", colour=INK, font=MEDIUM, fontsize=22, ha="left", va="center")

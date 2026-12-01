@@ -12,16 +12,16 @@ def test_the_planting_day_card_is_1200_by_630_and_names_the_two_best_days_and_th
     days = np.arange(1, 93, dtype=float)
     positive = 23.0 + 0.002 * (days - 56) ** 2
     negative = 26.0 + 0.001 * (days - 70) ** 2
-    fig = covers.plant_days(days, positive, negative, record_day=60.0, onset_day=73.0)
+    fig = covers.plant_days(days, positive, negative, record_day=60.0, onset_day=89.0, season=2025)
     assert tuple(fig.get_size_inches() * 100) == (1200.0, 630.0)  # saved at 100 dpi
     labels = texts(fig)
     assert "Day 56" in labels and "Day 70" in labels and "14 days later" in labels
-    assert "Record alone: day 60" in labels and "Onset in 1992: day 73" in labels
+    assert "Record alone: day 60" in labels and "Onset in 2025: day 89" in labels
 
 
 def test_the_planting_day_card_refuses_a_curve_of_the_wrong_length():
     with pytest.raises(ValueError, match="one value for each day"):
-        covers.plant_days(np.arange(1, 93), np.zeros(10), np.zeros(92), 60.0, 73.0)
+        covers.plant_days(np.arange(1, 93), np.zeros(10), np.zeros(92), 60.0, 89.0, 2025)
 
 
 def season(year: int, onset: float, model_day: float, model_loss: float) -> dict:
@@ -37,10 +37,10 @@ def season(year: int, onset: float, model_day: float, model_loss: float) -> dict
 
 
 def test_the_season_card_prints_the_plans_and_losses_of_each_season():
-    fig = covers.two_seasons([season(1984, 86.0, 77.0, 30.0), season(1992, 73.0, 74.0, 1.0)])
+    fig = covers.two_seasons([season(2020, 57.0, 68.0, 11.0), season(2025, 89.0, 70.0, 30.0)])
     labels = texts(fig)
-    assert "Model: day 77, loss 30" in labels and "Model: day 74, loss 1" in labels
-    assert labels.count("Record: day 60, loss 30") == 2 and "Onset: day 86" in labels and "1992" in labels
+    assert "Model: day 68, loss 11" in labels and "Model: day 70, loss 30" in labels
+    assert labels.count("Record: day 60, loss 30") == 2 and "Onset: day 89" in labels and "2025" in labels
 
 
 def test_the_season_card_shows_one_to_three_seasons():
