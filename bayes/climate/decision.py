@@ -116,3 +116,19 @@ def realised_loss(
         raise ValueError("planted and onset must have the same shape")
     delay = planted - np.where(np.isfinite(onset), onset, 0.0)
     return np.where(planted < onset, false_start, late_cost * delay)
+
+
+def by_ratio(
+    onset: np.ndarray, days: np.ndarray, ratios: tuple[float, ...]
+) -> dict[float, dict[str, float | np.ndarray]]:
+    """The day of least expected loss for each ratio of the cost of a false start to the cost of a day of delay.
+
+    Args:
+        onset: Onsets of the record in days, ``inf`` where none came.
+        days: Candidate planting days, increasing.
+        ratios: Costs of a false start in units of the cost of a day of delay.
+
+    Returns:
+        For each ratio, the output of :func:`optimal_day` with that cost of a false start.
+    """
+    return {float(ratio): optimal_day(onset, days, false_start=float(ratio)) for ratio in ratios}

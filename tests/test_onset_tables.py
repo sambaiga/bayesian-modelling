@@ -81,3 +81,28 @@ def test_the_advice_table_has_a_row_for_each_region_with_both_states_side_by_sid
     )
     html = tables.advice(guide).as_raw_html()
     assert "46 to 68" in html and "54 to 85" in html and "13.6%" in html and "43.2%" in html
+
+
+def test_the_regional_summary_gives_numbers_that_the_table_prints():
+    table = season_table()
+    days = np.arange(1, 93, dtype=float)
+    summary = tables.regional_summary(table, days)
+    assert summary["region"].tolist() == ["A", "B"] and summary["after_window"].tolist() == pytest.approx([0.1, 0.1])
+    assert (summary["plateau_from"] <= summary["best_day"]).all() and (
+        summary["best_day"] <= summary["plateau_to"]
+    ).all()
+    assert f"{summary['best_day'][0]:.0f}" in tables.regional_climatology(table, days).as_raw_html()
+
+
+def test_the_slope_update_frame_holds_one_row_for_each_set_of_regions_and_prior_with_the_prior_share():
+    frame = tables.slope_update_frame(
+        season_table(), {"Physical": (-0.15, 0.15), "Weak": (0.0, 0.5)}, {"Both": None, "A": "A"}
+    )
+    assert frame[["data", "prior"]].values.tolist() == [
+        ["Both", "Physical"],
+        ["Both", "Weak"],
+        ["A", "Physical"],
+        ["A", "Weak"],
+    ]
+    assert (frame["prior_share"].between(0, 1)).all() and frame.loc[0, "spread"] == 0.15
+    assert frame.loc[frame["data"] == "A", "points"].tolist() == [27, 27]

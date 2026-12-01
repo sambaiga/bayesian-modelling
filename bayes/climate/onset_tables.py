@@ -26,8 +26,36 @@ def _interval(low: float, high: float, digits: int = 3) -> str:
     return f"{_signed(low, digits)} to {_signed(high, digits)}"
 
 
+def regional_summary(table: pd.DataFrame, days: np.ndarray) -> pd.DataFrame:
+    """The planting day of least loss of each region under its climatology, as numbers.
+
+    Args:
+        table: Rows with ``region``, ``time`` and ``event``, one for each region and season.
+        days: Candidate planting days, increasing.
+
+    Returns:
+        One row for each region with ``region``, ``median``, ``best_day``, ``plateau_from``, ``plateau_to`` and
+        ``after_window``, the share of seasons without an onset.
+    """
+    rows = []
+    for region, group in table.groupby("region"):
+        outcomes = np.where(group["event"], group["time"], np.inf).astype(float)
+        result = decision.optimal_day(outcomes, days)
+        rows.append(
+            {
+                "region": region,
+                "median": float(result["median"]),
+                "best_day": float(result["day"]),
+                "plateau_from": float(result["plateau_from"]),
+                "plateau_to": float(result["plateau_to"]),
+                "after_window": float(np.isinf(outcomes).mean()),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
 def regional_climatology(table: pd.DataFrame, days: np.ndarray) -> GT:
-    """The planting day of least loss of each region under its climatology.
+    """The planting day of least loss of each region under its climatology, as a table.
 
     Args:
         table: Rows with ``region``, ``time`` and ``event``, one for each region and season.
@@ -37,27 +65,61 @@ def regional_climatology(table: pd.DataFrame, days: np.ndarray) -> GT:
         The table of the median onset, the best day, the days within 5% of the least loss and the share of seasons
         without an onset, one row for each region.
     """
-    rows = []
-    for region, group in table.groupby("region"):
-        outcomes = np.where(group["event"], group["time"], np.inf).astype(float)
-        result = decision.optimal_day(outcomes, days)
-        rows.append(
-            {
-                "Region": region,
-                "Median onset": f"{result['median']:.1f}",
-                "Best day": f"{result['day']:.0f}",
-                "Days within 5%": f"{result['plateau_from']:.0f} to {result['plateau_to']:.0f}",
-                "After the window": f"{float(np.isinf(outcomes).mean()):.1%}",
-            }
-        )
-    frame = pd.DataFrame(rows)
+    summary = regional_summary(table, days)
+    frame = pd.DataFrame(
+        {
+            "Region": summary["region"],
+            "Median onset": summary["median"].map("{:.1f}".format),
+            "Best day": summary["best_day"].map("{:.0f}".format),
+            "Days within 5%": [
+                f"{lower:.0f} to {upper:.0f}"
+                for lower, upper in zip(summary["plateau_from"], summary["plateau_to"], strict=True)
+            ],
+            "After the window": summary["after_window"].map("{:.1%}".format),
+        }
+    )
     return themed_gt(
         GT(frame).cols_align("right", columns=list(frame.columns[1:])).cols_align("left", columns=["Region"])
     )
 
 
+def slope_update_frame(
+    table: pd.DataFrame, priors: dict[str, tuple[float, float]], regions: dict[str, str | None]
+) -> pd.DataFrame:
+    """The conjugate update of the slope of the log onset day on the dipole, as numbers.
+
+    Args:
+        table: Rows with ``region``, ``season``, ``time``, ``event`` and ``dmi``.
+        priors: For each prior name, the mean and the standard deviation of its normal distribution.
+        regions: For each label, the region to use, or ``None`` for all regions.
+
+    Returns:
+        One row for each set of regions and prior with ``data``, ``points``, ``prior``, ``centre``, ``spread`` (the
+        prior), ``least_squares``, ``mean``, ``sd`` (the posterior) and ``prior_share``.
+    """
+    rows = []
+    for label, region in regions.items():
+        x_in, y_in = om.confirmed_pairs(table, region)
+        for name, (centre, spread) in priors.items():
+            update = conjugate.slope_update(x_in, y_in, centre, spread)
+            rows.append(
+                {
+                    "data": label,
+                    "points": update.points,
+                    "prior": name,
+                    "centre": centre,
+                    "spread": spread,
+                    "least_squares": update.least_squares,
+                    "mean": update.mean,
+                    "sd": update.sd,
+                    "prior_share": update.prior_share,
+                }
+            )
+    return pd.DataFrame(rows)
+
+
 def slope_updates(table: pd.DataFrame, priors: dict[str, tuple[float, float]], regions: dict[str, str | None]) -> GT:
-    """The conjugate update of the slope of the log onset day on the dipole for each prior and each set of regions.
+    """The conjugate update of the slope of the log onset day on the dipole for each prior, as a table.
 
     Args:
         table: Rows with ``region``, ``season``, ``time``, ``event`` and ``dmi``.
@@ -68,22 +130,17 @@ def slope_updates(table: pd.DataFrame, priors: dict[str, tuple[float, float]], r
         The table of the least squares slope, the posterior mean and standard deviation and the share of the posterior
         precision that comes from the prior.
     """
-    rows = []
-    for label, region in regions.items():
-        x_in, y_in = om.confirmed_pairs(table, region)
-        for name, (centre, spread) in priors.items():
-            update = conjugate.slope_update(x_in, y_in, centre, spread)
-            rows.append(
-                {
-                    "Data": f"{label}, {update.points} onsets",
-                    "Prior": name,
-                    "Least squares": _signed(update.least_squares),
-                    "Posterior mean": _signed(update.mean),
-                    "Posterior sd": f"{update.sd:.3f}",
-                    "Prior share": f"{update.prior_share:.1%}",
-                }
-            )
-    frame = pd.DataFrame(rows)
+    updates = slope_update_frame(table, priors, regions)
+    frame = pd.DataFrame(
+        {
+            "Data": [f"{d}, {n} onsets" for d, n in zip(updates["data"], updates["points"], strict=True)],
+            "Prior": updates["prior"],
+            "Least squares": updates["least_squares"].map(_signed),
+            "Posterior mean": updates["mean"].map(_signed),
+            "Posterior sd": updates["sd"].map("{:.3f}".format),
+            "Prior share": updates["prior_share"].map("{:.1%}".format),
+        }
+    )
     return themed_gt(
         GT(frame).cols_align("right", columns=list(frame.columns[2:])).cols_align("left", columns=["Data", "Prior"])
     )
@@ -158,12 +215,12 @@ def refits(report: pd.DataFrame) -> GT:
     frame = pd.DataFrame(
         {
             "season": report["season"].astype(str),
-            "d1": [f"{int(v):,}" for v in report["divergences_first"]],
-            "r1": [f"{v:.3f}" for v in report["r_hat_first"]],
-            "e1": [f"{int(round(v)):,}" for v in report["ess_first"]],
-            "d2": [f"{int(v):,}" for v in report["divergences_refit"]],
-            "r2": [f"{v:.3f}" for v in report["r_hat_refit"]],
-            "e2": [f"{int(round(v)):,}" for v in report["ess_refit"]],
+            "d1": [f"{int(value):,}" for value in report["divergences_first"]],
+            "r1": [f"{value:.3f}" for value in report["r_hat_first"]],
+            "e1": [f"{int(round(value)):,}" for value in report["ess_first"]],
+            "d2": [f"{int(value):,}" for value in report["divergences_refit"]],
+            "r2": [f"{value:.3f}" for value in report["r_hat_refit"]],
+            "e2": [f"{int(round(value)):,}" for value in report["ess_refit"]],
         }
     )
     labels = {"season": "Season held out", "d1": "Divergences", "r1": "R̂", "e1": "Bulk ESS"}
@@ -234,7 +291,8 @@ def advice(guide: pd.DataFrame) -> GT:
                 {
                     f"{tag}_day": rows["best_day"].map(lambda v: f"{v:.0f}"),
                     f"{tag}_band": [
-                        f"{a:.0f} to {b:.0f}" for a, b in zip(rows["plateau_from"], rows["plateau_to"], strict=True)
+                        f"{lower:.0f} to {upper:.0f}"
+                        for lower, upper in zip(rows["plateau_from"], rows["plateau_to"], strict=True)
                     ],
                     f"{tag}_none": rows["after_window"].map(lambda v: f"{v:.1%}"),
                 }

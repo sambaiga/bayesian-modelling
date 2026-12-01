@@ -43,9 +43,9 @@ def distance_correlation(x: np.ndarray, y: np.ndarray) -> float:
         distance = np.abs(values[:, None] - values[None, :])
         return distance - distance.mean(axis=0) - distance.mean(axis=1)[:, None] + distance.mean()
 
-    a, b = centred(x), centred(y)
-    covariance = (a * b).mean()
-    scale = np.sqrt((a * a).mean() * (b * b).mean())
+    centred_x, centred_y = centred(x), centred(y)
+    covariance = (centred_x * centred_y).mean()
+    scale = np.sqrt((centred_x * centred_x).mean() * (centred_y * centred_y).mean())
     return float(np.sqrt(covariance / scale)) if scale > 0 and covariance > 0 else 0.0
 
 

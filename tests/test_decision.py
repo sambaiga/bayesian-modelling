@@ -71,3 +71,10 @@ def test_inputs_are_checked():
         decision.optimal_day(np.array([1.0]), np.array([2.0, 1.0]))
     with pytest.raises(ValueError, match="same shape"):
         decision.realised_loss(np.array([1.0]), np.array([1.0, 2.0]))
+
+
+def test_by_ratio_returns_the_best_day_of_each_cost_of_a_false_start_and_a_dearer_false_start_plants_later():
+    onsets = np.random.default_rng(3).uniform(20, 70, 200)
+    results = decision.by_ratio(onsets, np.arange(1, 93, dtype=float), (10.0, 30.0, 60.0))
+    assert list(results) == [10.0, 30.0, 60.0]
+    assert results[10.0]["day"] <= results[30.0]["day"] <= results[60.0]["day"]
