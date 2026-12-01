@@ -122,3 +122,11 @@ def test_elpd_comparison_and_candidate_ranking_and_crossing_probability_render()
     figure = battery.crossing_probability(frame, missed=["b"])
     assert {"a", "b"} <= labels_of(figure)
     assert "<svg" in inline_svg(figure)
+
+
+def test_prior_panel_prints_the_name_and_rejects_a_mismatched_density():
+    grid = np.linspace(0.0, 4.0, 200)
+    figure = battery.prior_panel(grid, np.exp(-grid), "x", "HalfNormal(1)")
+    assert "HalfNormal(1)" in labels_of(figure) and "<svg" in inline_svg(figure)
+    with pytest.raises(ValueError):
+        battery.prior_panel(grid, np.exp(-grid)[:10], "x", "p")
