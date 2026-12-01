@@ -635,3 +635,42 @@ def candidate_ranking(table: pd.DataFrame, chosen: list[str], names: dict[str, s
         + site_theme()
         + canvas(440, 300)
     )
+
+
+def prior_panel(grid: np.ndarray, density: np.ndarray, xlabel: str, name: str, width: int = 330):  # noqa: ANN201
+    """One prior as a curve, with its central 90% shaded and its name printed, for a quantity of a hierarchical model.
+
+    Args:
+        grid: Values at which the density is given, increasing.
+        density: Density of the prior on ``grid``.
+        xlabel: Label of the horizontal axis.
+        name: The prior as text, such as ``"HalfNormal(1)"``.
+        width: Width of the canvas in pixels.
+
+    Returns:
+        The figure.
+
+    Raises:
+        ValueError: If the grid and the density differ in length.
+    """
+    x, y = np.asarray(grid, dtype=float), np.asarray(density, dtype=float)
+    if x.shape != y.shape:
+        raise ValueError("the grid and the density must have the same length")
+    cumulative = np.cumsum(y) / np.sum(y)
+    low, high = float(np.interp(0.05, cumulative, x)), float(np.interp(0.95, cumulative, x))
+    frame = pd.DataFrame({"x": x, "density": y, "zero": 0.0})
+    inside = frame[(frame["x"] >= low) & (frame["x"] <= high)]
+    mark = pd.DataFrame(
+        {"x": [float(x.min()) + 0.55 * float(np.ptp(x))], "y": [float(y.max()) * 0.97], "label": [name]}
+    )
+    return (
+        ggplot(frame, aes("x", "density"))
+        + geom_ribbon(
+            aes(x="x", ymin="zero", ymax="density"), data=inside, fill=tint(BLUE, 0.78), size=0, inherit_aes=False
+        )
+        + geom_line(color=BLUE, size=1.4)
+        + label(mark, INK, size=5.4)
+        + labs(x=xlabel, y="Density")
+        + site_theme()
+        + canvas(width, 300)
+    )
