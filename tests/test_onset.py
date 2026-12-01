@@ -157,3 +157,44 @@ def test_the_independence_check_needs_three_seasons_with_an_onset():
     table = seasons_table({2000: 30.0, 2001: 31.0}).assign(event=[True, False])
     with pytest.raises(ValueError, match="at least three"):
         onset.seasonal_independence(table)
+
+
+def test_the_first_trigger_is_the_day_that_completes_twenty_millimetres_in_three_days():
+    assert onset.first_trigger(season(38)) == 39
+    assert onset.first_trigger(season(None)) is None
+
+
+def test_a_trigger_that_is_followed_by_a_dry_run_is_a_false_start_and_the_onset_comes_later():
+    rain = np.zeros(LENGTH)
+    rain[onset.LOOKBACK_DAYS + 5] = 25.0  # one fall on day 5, then no rain: a false start
+    rain[onset.LOOKBACK_DAYS + 40 :] = 10.0  # the rains begin and last
+    assert onset.first_trigger(rain) == 5
+    assert onset.first_onset(rain) == (41, "confirmed")
+
+
+def test_the_trigger_table_counts_a_false_start_and_a_censored_season_and_leaves_a_clean_onset_alone():
+    def frame(rain: np.ndarray) -> pd.DataFrame:
+        begin = pd.Timestamp(2000, 11, 1) - pd.Timedelta(days=onset.LOOKBACK_DAYS)
+        return pd.DataFrame({"region": "A", "date": pd.date_range(begin, periods=rain.size), "rainfall_mm": rain})
+
+    clean = frame(season(38))
+    false = np.zeros(LENGTH)
+    false[onset.LOOKBACK_DAYS + 5] = 25.0
+    false[onset.LOOKBACK_DAYS + 40 :] = 10.0
+    never = np.zeros(LENGTH)
+    never[onset.LOOKBACK_DAYS + 5] = 25.0
+    for rain, event, time, expected in (
+        (season(38), True, 40.0, False),
+        (false, True, 42.0, True),
+        (never, False, 92.0, True),
+    ):
+        daily = frame(rain)
+        table = pd.DataFrame({"region": ["A"], "season": [2000], "time": [time], "event": [event]})
+        result = onset.first_triggers(daily, table)
+        assert bool(result["false_start"].iloc[0]) is expected
+    assert (
+        onset.first_triggers(clean, pd.DataFrame({"region": ["A"], "season": [2000], "time": [40.0], "event": [True]}))[
+            "trigger"
+        ].iloc[0]
+        == 40.0
+    )
