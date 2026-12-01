@@ -383,3 +383,28 @@ def false_start_counts(starts: pd.DataFrame) -> pd.DataFrame:
     counts = starts.groupby("region")["false_start"].agg(false_starts="sum", seasons="size").reset_index()
     counts["share"] = counts["false_starts"] / counts["seasons"]
     return counts.sort_values("share", ascending=False).reset_index(drop=True)
+
+
+def season_point(table: pd.DataFrame, region: str, season: int, label: str | None = None) -> pd.DataFrame:
+    """One season of one region as a row to mark on a plot of the onset against the dipole.
+
+    Args:
+        table: Rows with ``region``, ``season``, ``time`` and ``dmi``, as built for the figures of the series.
+        region: The region.
+        season: The season, as the year of its 1 November.
+        label: Text to write beside the mark; the season by default.
+
+    Returns:
+        A one-row frame with ``region``, ``dmi``, ``onset`` (the day elapsed, the end of the window for a censored
+        season) and ``label``.
+
+    Raises:
+        ValueError: If the region and season are not exactly one row of the table.
+    """
+    rows = table[(table["region"] == region) & (table["season"] == season)]
+    if len(rows) != 1:
+        raise ValueError(f"expected one row for {region!r} in {season}, found {len(rows)}")
+    row = rows.iloc[0]
+    return pd.DataFrame(
+        {"region": [region], "dmi": [float(row["dmi"])], "onset": [float(row["time"])], "label": [label or str(season)]}
+    )

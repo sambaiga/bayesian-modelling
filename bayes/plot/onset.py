@@ -104,7 +104,7 @@ def onsets(table: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def relation(points: pd.DataFrame, line: pd.DataFrame | None = None):  # noqa: ANN201
+def relation(points: pd.DataFrame, line: pd.DataFrame | None = None, mark: pd.DataFrame | None = None):  # noqa: ANN201
     """The onset day of each season against the dipole index, one panel for each region, with the fitted median onset.
 
     Args:
@@ -112,6 +112,8 @@ def relation(points: pd.DataFrame, line: pd.DataFrame | None = None):  # noqa: A
             for a censored season) and ``event``.
         line: Rows with ``region``, ``dmi`` and ``median`` of the fitted median onset day, or ``None`` to draw the
             points alone, before a model is fitted.
+        mark: Rows with ``region``, ``dmi``, ``onset`` and ``label`` of a season to ring and name, such as the season
+            of the story of the post, or ``None`` for no mark.
 
     Returns:
         The figure.
@@ -127,6 +129,12 @@ def relation(points: pd.DataFrame, line: pd.DataFrame | None = None):  # noqa: A
         plot += geom_point(aes("dmi", "onset"), data=missed, color=ORANGE, shape=21, fill="white", size=1.8, stroke=0.9)
     if line is not None:
         plot += geom_line(aes("dmi", "median"), data=line, color=BLUE, size=1.3)
+    if mark is not None and len(mark):
+        plot += geom_point(aes("dmi", "onset"), data=mark, color=BLUE, shape=21, fill="white", size=3.6, stroke=1.6)
+        named = mark.assign(x=mark["dmi"], y=mark["onset"] - 13.0)[
+            ["region", "x", "y", "label"]
+        ]  # below the ring, clear of the orange
+        plot += label(named, BLUE, hjust=0.5, size=5.0)
     return (
         plot
         + facet_wrap("region", ncol=columns(3, 2))

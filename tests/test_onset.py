@@ -231,3 +231,13 @@ def test_false_start_counts_give_the_share_of_seasons_and_order_the_regions_by_i
     assert counts["region"].tolist() == ["A", "B"]
     assert counts["false_starts"].tolist() == [2, 1] and counts["seasons"].tolist() == [3, 2]
     assert counts["share"].tolist() == pytest.approx([2 / 3, 0.5])
+
+
+def test_a_season_point_gives_the_dipole_the_onset_day_and_a_label_for_one_season():
+    table = pd.DataFrame(
+        {"region": ["A", "A", "B"], "season": [2024, 2025, 2025], "time": [40.0, 89.0, 50.0], "dmi": [0.2, -0.45, 0.1]}
+    )
+    point = onset.season_point(table, "A", 2025)
+    assert point.iloc[0].to_dict() == {"region": "A", "dmi": -0.45, "onset": 89.0, "label": "2025"}
+    with pytest.raises(ValueError, match="expected one row"):
+        onset.season_point(table, "C", 2025)

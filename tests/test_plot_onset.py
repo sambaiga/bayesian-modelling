@@ -60,6 +60,15 @@ def test_relation_has_a_panel_for_each_region_a_fitted_line_and_orange_for_a_cen
     assert sum(1 for layer in spec["layers"] if layer.get("color", "").lower() == "#e26029") == 1
 
 
+def test_relation_rings_and_names_the_marked_season_in_its_own_panel_and_draws_nothing_without_a_mark():
+    points = table().assign(dmi=lambda frame: frame["season"] / 10 - 1.0)
+    points["onset"] = points["onset"].fillna(float(onset.WINDOW))
+    mark = pd.DataFrame({"region": ["Late"], "dmi": [-0.45], "onset": [89.0], "label": ["2025"]})
+    marked = onset.relation(points, None, mark).as_dict()
+    assert "2025" in labels_of(marked) and "<svg" in inline_svg(onset.relation(points, None, mark))
+    assert "2025" not in labels_of(onset.relation(points).as_dict())
+
+
 def test_loss_curve_marks_the_best_day_the_plateau_and_the_median_and_draws_no_orange():
     from bayes.climate import decision
 
