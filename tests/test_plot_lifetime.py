@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes import inference
+from bayes import inference, lifetime as model
 from bayes.plot import lifetime
 from bayes.plot.inline import inline_svg
 
@@ -119,3 +119,27 @@ def test_sensitivity_dots_names_the_two_sources_and_the_notable_level():
         }
     )
     assert {"Prior", "Likelihood", "Notable above 0.05"} <= labels_of(lifetime.sensitivity_dots(rows))
+
+
+def test_settling_and_updating_figures_label_their_levels():
+    frame = pd.DataFrame(
+        {
+            "extra": [0.0, 6.0, 12.0],
+            "mean": [0.5, 0.5, 0.5],
+            "median": [0.5, 0.6, 0.8],
+            "lower": [0.5, 0.2, 0.1],
+            "upper": [0.5, 0.9, 0.99],
+            "settled": [0.0, 0.3, 0.6],
+        }
+    )
+    assert {"Settled: pays off", "Settled: does not", "Average stays at 0.50"} <= labels_of(
+        lifetime.settling_band(frame)
+    )
+    assert "60%" in labels_of(lifetime.settled_share(frame))
+    both = pd.concat([frame.assign(prior="Weak"), frame.assign(prior="Engineer", settled=frame["settled"] / 4)])
+    assert {"Weak: 60%", "Engineer: 15%"} <= labels_of(lifetime.settled_share(both, "Engineer"))
+    paths = {
+        "Engineer": model.updating_path(4.0, 40.0, 12, [40], 91),
+        "Weak": model.updating_path(1.0, 1.0, 12, [40], 91),
+    }
+    assert {"Engineer", "Weak", "Failure, day 40"} <= labels_of(lifetime.updating_paths(paths, "Engineer", [40]))

@@ -82,6 +82,116 @@ def data_weight(rate: float, exposure: float) -> float:
     return exposure / (rate + exposure)
 
 
+def pilot_to_date(machines: int, day: int, failure_days: list[int]) -> tuple[int, float]:
+    """Failures and machine-years of a pilot that has run for ``day`` days, with the machines that failed stopped.
+
+    Args:
+        machines: Number of machines at the start of the pilot.
+        day: Days run so far.
+        failure_days: Day of each failure over the whole pilot.
+
+    Returns:
+        The failures observed up to ``day`` and the exposure up to ``day`` in machine-years.
+
+    Raises:
+        ValueError: If ``day`` is negative.
+    """
+    if day < 0:
+        raise ValueError("day cannot be negative")
+    seen = [d for d in failure_days if d <= day]
+    return len(seen), exposure_years(machines, day, seen)
+
+
+def settling(
+    shape: float,
+    rate: float,
+    extra: np.ndarray,
+    break_even: float,
+    generator: np.random.Generator,
+    draws: int = 20000,
+    level: float = 0.9,
+) -> pd.DataFrame:
+    """What more pilot would do to the decision: the probability that the contract pays after ``extra`` machine-years.
+
+    The failures of the extra pilot are drawn from the posterior predictive of the current Gamma posterior, the
+    posterior is updated with them in closed form, and the probability that the contract pays off, which is the
+    probability that the failure rate exceeds ``break_even``, is read from the updated posterior. The spread over the
+    draws is the spread over the pilots that might happen.
+
+    Args:
+        shape: Shape of the current posterior.
+        rate: Rate of the current posterior, in machine-years.
+        extra: Machine-years of the extra pilot to consider, from zero.
+        break_even: Failure rate above which the contract pays off.
+        generator: Source of the draws.
+        draws: Number of simulated extra pilots for each amount.
+        level: Central probability of the band of the updated probability.
+
+    Returns:
+        One row for each amount with ``extra``, ``mean``, ``median``, ``lower`` and ``upper`` of the probability
+        that the contract pays off, and ``settled``, the share of simulated pilots after which it is at most 0.1 or
+        at least 0.9.
+
+    Raises:
+        ValueError: If an amount is negative or the level is outside (0, 1).
+    """
+    amounts = np.asarray(extra, dtype=float)
+    if np.any(amounts < 0) or not 0.0 < level < 1.0:
+        raise ValueError("the extra exposure cannot be negative and the level must lie between 0 and 1")
+    theta = generator.gamma(shape, 1.0 / rate, draws)
+    order = np.argsort(amounts)
+    sorted_amounts = amounts[order]
+    steps = np.diff(
+        sorted_amounts, prepend=0.0
+    )  # the extra pilot is one process, so a longer pilot extends a shorter one
+    counts = np.cumsum(generator.poisson(np.outer(theta, steps)), axis=1)
+    rows = []
+    for column, amount in enumerate(sorted_amounts):
+        pays = stats.gamma.sf(break_even, shape + counts[:, column], scale=1.0 / (rate + amount))
+        low, mid, high = np.quantile(pays, [(1 - level) / 2, 0.5, (1 + level) / 2])
+        rows.append(
+            {
+                "extra": float(amount),
+                "mean": float(pays.mean()),
+                "median": float(mid),
+                "lower": float(low),
+                "upper": float(high),
+                "settled": float(np.mean((pays <= 0.1) | (pays >= 0.9))),
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def updating_path(
+    shape: float, rate: float, machines: int, failure_days: list[int], days: int, level: float = 0.9
+) -> pd.DataFrame:
+    """Posterior mean and central interval of the failure rate at the end of each day of the pilot.
+
+    Args:
+        shape: Shape of the Gamma prior.
+        rate: Rate of the Gamma prior, in machine-years.
+        machines: Number of machines at the start of the pilot.
+        failure_days: Day of each failure.
+        days: Length of the pilot in days; the path runs from day 0 (the prior) to this day.
+        level: Probability of the interval.
+
+    Returns:
+        One row for each day with ``day``, ``mean``, ``lower`` and ``upper`` of the failure rate per machine-year.
+
+    Raises:
+        ValueError: If the level is outside (0, 1).
+    """
+    if not 0.0 < level < 1.0:
+        raise ValueError("the level must lie between 0 and 1")
+    rows = []
+    for day in range(days + 1):
+        failures, exposure = pilot_to_date(machines, day, failure_days)
+        post_shape, post_rate = gamma_posterior(shape, rate, failures, exposure)
+        low, high = stats.gamma.ppf([(1 - level) / 2, (1 + level) / 2], post_shape, scale=1.0 / post_rate)
+        rows.append({"day": day, "mean": post_shape / post_rate, "lower": float(low), "upper": float(high)})
+    return pd.DataFrame(rows)
+
+
 def failure_model(shape: float, rate: float, failures: int, exposure: float) -> pm.Model:
     """The Gamma-Poisson model of the pilot, for the sampler.
 

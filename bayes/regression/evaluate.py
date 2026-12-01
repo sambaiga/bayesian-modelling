@@ -330,6 +330,61 @@ def leave_one_out(
     return pd.DataFrame(scores), pd.concat(curves, ignore_index=True)
 
 
+def end_of_life_probability(
+    frame: pd.DataFrame,
+    features: list[str],
+    strategy: str,
+    cache: Path,
+    settings: dict[str, Any],
+    threshold: float = END_OF_LIFE,
+    seed: int = 2026,
+    draws: int = 1000,
+) -> pd.DataFrame:
+    """Probability that each held-out cell is below the end-of-life threshold at each of its cycles.
+
+    The folds are those of :func:`leave_one_out`: a cell is predicted from a model fitted to the others, read from the
+    stored fits when they exist. The probability is the share of predictive draws below ``threshold`` and is paired
+    with the cycle at which the cell was first observed below it.
+
+    Args:
+        frame: Rows of all cells, with ``cell``, ``CellType``, ``cycle``, ``soh``, ``y`` and the features.
+        features: Names of the diagnostic columns.
+        strategy: A key of ``STRATEGY``.
+        cache: Folder of the stored fits.
+        settings: ``draws``, ``tune`` and ``chains`` of each fit.
+        threshold: State of health in percent that marks the end of life.
+        seed: Seed of the first fit and the predictions.
+        draws: Predictive draws per cell.
+
+    Returns:
+        Rows with ``cell``, ``cycle``, ``soh``, ``p_below`` and ``crossing``, the first observed cycle below the
+        threshold, or NaN when the cell never crossed.
+
+    Raises:
+        ValueError: If there are fewer than two cells or ``strategy`` is unknown.
+    """
+    if strategy not in STRATEGY:
+        raise ValueError(f"strategy must be one of {list(STRATEGY)}, got {strategy!r}")
+    cells = sorted(frame["cell"].unique())
+    if len(cells) < 2:
+        raise ValueError("an end-of-life probability by leave-one-out needs at least two cells")
+    pooling, diagnostics = STRATEGY[strategy]
+    parts = []
+    for position, cell in enumerate(cells):
+        train, test = frame[frame["cell"] != cell], frame[frame["cell"] == cell]
+        scaler = StandardScaler().fit(train[features])
+        model = hier.hierarchical_model(train, scaler, features, pooling, diagnostics)
+        idata = hier.sample(model, cache / f"loo-{strategy}-{cell}.nc", seed=seed + position, **settings)
+        predicted = predict_cells(
+            idata, strategy, test, scaler, features, seed + 100 * position, False, draws, threshold
+        )
+        below = test.loc[test["soh"] < threshold, "cycle"]
+        parts.append(
+            predicted[["cell", "cycle", "soh", "p_below"]].assign(crossing=float(below.min()) if len(below) else np.nan)
+        )
+    return pd.concat(parts, ignore_index=True)
+
+
 def percent_change(
     scores: pd.DataFrame,
     measures: dict[str, str],

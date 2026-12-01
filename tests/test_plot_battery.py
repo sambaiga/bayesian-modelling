@@ -85,3 +85,40 @@ def test_bands_per_cell_rejects_a_missing_cell():
     assert "a" in labels_of(battery.bands_per_cell(frame, "a"))
     with pytest.raises(ValueError):
         battery.bands_per_cell(frame, "b")
+
+
+def test_autocorrelation_figure_prints_the_lag_one_range():
+    table = pd.DataFrame(
+        {"cell": ["a"] * 3 + ["b"] * 3, "lag": [1, 2, 3] * 2, "acf": [0.9, 0.8, 0.7, 0.7, 0.5, 0.4], "n": 90}
+    )
+    figure = battery.autocorrelation_figure(table)
+    assert "Lag 1: 0.70 to 0.90" in labels_of(figure) and "<svg" in inline_svg(figure)
+
+
+def test_pair_panel_prints_the_correlation_and_rejects_unequal_lengths():
+    rng = np.random.default_rng(0)
+    x = rng.normal(size=500)
+    figure = battery.pair_panel(x, -x + 0.1 * rng.normal(size=500), "x", "y")
+    assert any(text.startswith("Correlation -1.00") for text in labels_of(figure))
+    with pytest.raises(ValueError):
+        battery.pair_panel(x, x[:10], "x", "y")
+
+
+def test_elpd_comparison_and_candidate_ranking_and_crossing_probability_render():
+    table = pd.DataFrame(
+        {"elpd_loo": [100.0, 40.0], "elpd_diff": [0.0, 60.0], "dse": [8.0, 8.0]}, index=["With", "Without"]
+    )
+    assert any("Gap 60" in text for text in labels_of(battery.elpd_comparison(table, "With")))
+    ranking = pd.DataFrame({"feature": list("abcde"), "rho": [0.9, 0.8, 0.7, 0.6, 0.5], "rank": range(1, 6)})
+    assert {"A", "B"} <= labels_of(battery.candidate_ranking(ranking, ["a", "b"], {"a": "A", "b": "B"}))
+    frame = pd.DataFrame(
+        {
+            "cell": ["a"] * 4 + ["b"] * 4,
+            "cycle": [0, 1, 2, 3] * 2,
+            "p_below": [0, 0.2, 0.6, 1.0, 0, 0.3, 0.6, 0.9],
+            "crossing": [2.0] * 4 + [3.0] * 4,
+        }
+    )
+    figure = battery.crossing_probability(frame, missed=["b"])
+    assert {"a", "b"} <= labels_of(figure)
+    assert "<svg" in inline_svg(figure)

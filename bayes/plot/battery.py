@@ -15,11 +15,14 @@ from lets_plot import (
     geom_point,
     geom_ribbon,
     geom_segment,
+    geom_text,
     geom_vline,
     ggplot,
     labs,
     scale_color_manual,
+    scale_fill_manual,
     scale_linetype_manual,
+    scale_size_manual,
     scale_x_continuous,
     scale_y_continuous,
     scale_y_discrete,
@@ -31,7 +34,7 @@ from scipy import stats
 from scipy.special import expit
 
 from .hierarchy import label, spread, tint
-from .theme import BLUE, INK, ORANGE, SLATE, canvas, site_theme
+from .theme import BLUE, INK, ORANGE, SITE_FONT, SLATE, canvas, site_theme
 
 
 def _named(densities: dict[str, np.ndarray], grid: np.ndarray, subject: str) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -60,7 +63,12 @@ def _named(densities: dict[str, np.ndarray], grid: np.ndarray, subject: str) -> 
 
 
 def densities_figure(  # noqa: ANN201
-    densities: dict[str, np.ndarray], grid: np.ndarray, subject: str, xlabel: str, width: int = 440
+    densities: dict[str, np.ndarray],
+    grid: np.ndarray,
+    subject: str,
+    xlabel: str,
+    width: int = 440,
+    dashed: str | None = None,
 ):
     """Several exact densities on one axis, the one the post chose in blue and the others in slate, labelled directly.
 
@@ -70,6 +78,7 @@ def densities_figure(  # noqa: ANN201
         subject: Name of the curve that the post chose; the last name is drawn dashed.
         xlabel: Label of the horizontal axis.
         width: Width of the canvas in pixels.
+        dashed: Name of the curve to draw dashed; the last one when ``None``.
 
     Returns:
         The figure.
@@ -82,7 +91,7 @@ def densities_figure(  # noqa: ANN201
     names = list(densities)
     frame, marks = _named(densities, np.asarray(grid, dtype=float), subject)
     colours = {name: BLUE if name == subject else SLATE for name in names}
-    dashes = {name: "solid" if index < len(names) - 1 else "dashed" for index, name in enumerate(names)}
+    dashes = {name: "dashed" if name == (dashed or names[-1]) else "solid" for name in names}
     return (
         ggplot(frame, aes("x", "density", color="curve"))
         + geom_line(aes(linetype="curve"), size=1.3)
@@ -407,6 +416,222 @@ def bands_per_cell(frame: pd.DataFrame, cell: str):  # noqa: ANN201
         + label(pd.DataFrame({"x": [float(rows["cycle"].min()) + 15.0], "y": [8.0], "label": [cell]}), INK, size=5.6)
         + scale_y_continuous(limits=[0, 112])
         + labs(x="Cycle", y="State of health (%)")
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def autocorrelation_figure(table: pd.DataFrame):  # noqa: ANN201
+    """Autocorrelation of the residuals of each cell at each lag, against the band expected for independent residuals.
+
+    Args:
+        table: Rows with ``cell``, ``lag``, ``acf`` and ``n``, from :func:`bayes.regression.residuals.by_cell`.
+
+    Returns:
+        The figure: one blue line for each cell and a pale band of plus and minus 1.96 over the square root of the
+        number of observations.
+    """
+    lags = np.sort(table["lag"].unique())
+    half = 1.96 / np.sqrt(float(table["n"].median()))
+    band = pd.DataFrame({"lag": lags, "low": -half, "high": half})
+    first = table[table["lag"] == lags[0]]
+    note = pd.DataFrame(
+        {
+            "x": [float(lags[-1])],
+            "y": [-half - 0.07],
+            "label": ["Band for independent residuals"],
+        }
+    )
+    result = pd.DataFrame(
+        {
+            "x": [float(lags[-1])],
+            "y": [0.97],
+            "label": [f"Lag 1: {first['acf'].min():.2f} to {first['acf'].max():.2f}"],
+        }
+    )
+    return (
+        ggplot(table, aes("lag", "acf"))
+        + geom_ribbon(
+            aes(x="lag", ymin="low", ymax="high"), data=band, fill=tint(SLATE, 0.8), size=0, inherit_aes=False
+        )
+        + geom_hline(yintercept=0.0, color=SLATE, linetype="dotted", size=0.5)
+        + geom_line(aes(group="cell"), color=BLUE, size=0.9, alpha=0.8)
+        + geom_point(color=BLUE, shape=21, fill="white", size=2.0, stroke=0.9)
+        + label(note, SLATE, hjust=1.0, size=5.0)
+        + label(result, BLUE, hjust=1.0, size=5.2)
+        + scale_x_continuous(breaks=[int(lag) for lag in lags])
+        + scale_y_continuous(limits=[min(-0.3, float(table["acf"].min()) - 0.2), 1.0])
+        + labs(x="Lag (kept cycles)", y="Autocorrelation of the residuals")
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def pair_panel(x: np.ndarray, y: np.ndarray, xlabel: str, ylabel: str, points: int = 1500, seed: int = 0):  # noqa: ANN201
+    """Posterior draws of two parameters against each other, with their correlation printed.
+
+    Args:
+        x: Draws of the first parameter.
+        y: Draws of the second parameter, in the same order.
+        xlabel: Label of the horizontal axis.
+        ylabel: Label of the vertical axis.
+        points: Number of draws to plot, chosen at random, which is enough to show the shape.
+        seed: Seed of the choice of draws.
+
+    Returns:
+        The figure.
+
+    Raises:
+        ValueError: If the two arrays differ in length.
+    """
+    first, second = np.asarray(x, dtype=float), np.asarray(y, dtype=float)
+    if first.shape != second.shape:
+        raise ValueError("x and y must have the same length")
+    keep = np.random.default_rng(seed).choice(first.size, size=min(points, first.size), replace=False)
+    frame = pd.DataFrame({"x": first[keep], "y": second[keep]})
+    correlation = float(np.corrcoef(first, second)[0, 1])
+    note = pd.DataFrame(
+        {
+            "x": [float(frame["x"].min())],
+            "y": [float(frame["y"].max())],
+            "label": [f"Correlation {correlation:.2f}"],
+        }
+    )
+    return (
+        ggplot(frame, aes("x", "y"))
+        + geom_point(color=BLUE, size=1.2, alpha=0.35)
+        + label(note, INK, size=5.4)
+        + labs(x=xlabel, y=ylabel)
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def elpd_comparison(table: pd.DataFrame, subject: str):  # noqa: ANN201
+    """Expected log predictive density of each model, with the difference between them and its standard error.
+
+    Args:
+        table: One row for each model, with the model name as the index and ``elpd_loo``, ``elpd_diff`` and ``dse`` as
+            in :func:`bayes.inference.compare_loo`; the best model has a difference of zero.
+        subject: Name of the model that the post is about, drawn in blue.
+
+    Returns:
+        The figure: one point for each model on its own row, joined by a line that is labelled with the gap.
+    """
+    frame = table.reset_index(names="model")
+    frame = frame.assign(row=np.arange(len(frame), 0, -1, dtype=float))
+    best = frame.loc[frame["elpd_diff"].idxmin()]
+    other = frame.loc[frame["elpd_diff"].idxmax()]
+    colours = {name: BLUE if name == subject else SLATE for name in frame["model"]}
+    middle = pd.DataFrame(
+        {
+            "x": [(float(best["elpd_loo"]) + float(other["elpd_loo"])) / 2.0],
+            "y": [(float(best["row"]) + float(other["row"])) / 2.0 + 0.12],
+            "label": [f"Gap {float(other['elpd_diff']):.0f}, standard error {float(other['dse']):.0f}"],
+        }
+    )
+    bridge = pd.DataFrame(
+        {
+            "x": [float(best["elpd_loo"])],
+            "xend": [float(other["elpd_loo"])],
+            "y": [float(best["row"])],
+            "yend": [float(other["row"])],
+        }
+    )
+    return (
+        ggplot(frame, aes("elpd_loo", "row", color="model"))
+        + geom_segment(
+            aes(x="x", xend="xend", y="y", yend="yend"),
+            data=bridge,
+            color=tint(SLATE, 0.3),
+            size=1.3,
+            inherit_aes=False,
+        )
+        + geom_point(shape=21, fill="white", size=4.2, stroke=1.6)
+        + scale_color_manual(values=colours)
+        + label(middle, INK, hjust=0.5, size=5.2)
+        + scale_y_continuous(
+            breaks=list(frame["row"]), labels=list(frame["model"]), limits=[0.5, float(len(frame)) + 0.5]
+        )
+        + labs(x="Leave-one-out score, higher is better", y="")
+        + site_theme()
+        + theme(axis_text_y=element_text(size=11))
+        + canvas(440, 300)
+    )
+
+
+def crossing_probability(frame: pd.DataFrame, missed: list[str], threshold: float = 80.0):  # noqa: ANN201
+    """Predicted probability of being below the threshold, against the cycles before and after the real crossing.
+
+    Args:
+        frame: Rows with ``cell``, ``cycle``, ``p_below`` and ``crossing``, from
+            :func:`bayes.regression.evaluate.end_of_life_probability`.
+        missed: Cells whose prediction missed, drawn in orange and labelled; the others are blue and share one label.
+        threshold: End-of-life threshold in percent, used in the labels.
+
+    Returns:
+        The figure: the cells line up at zero when they crossed, so a good prediction rises through one half there.
+    """
+    rows = frame.dropna(subset=["crossing"]).assign(offset=lambda part: part["cycle"] - part["crossing"])
+    rows = rows.assign(kind=np.where(rows["cell"].isin(missed), "Missed", "Followed"))
+    figure = (
+        ggplot(rows, aes("offset", "p_below"))
+        + geom_hline(yintercept=0.5, color=SLATE, linetype="dotted", size=0.5)
+        + geom_vline(xintercept=0.0, color=SLATE, linetype="dotted", size=0.5)
+        + geom_line(aes(group="cell", color="kind"), size=1.1)
+        + scale_color_manual(values={"Followed": BLUE, "Missed": ORANGE})
+        + label(pd.DataFrame({"x": [4.0], "y": [0.04], "label": [f"Observed below {threshold:.0f}%"]}), SLATE, size=5.0)
+    )
+    followed = sorted(set(rows["cell"]) - set(missed))
+    if followed:
+        text = f"{followed[0]} to {followed[-1]}" if len(followed) > 1 else followed[0]
+        figure = figure + label(pd.DataFrame({"x": [-300.0], "y": [0.62], "label": [text]}), BLUE, size=5.0)
+    for cell in missed:  # each missed cell is labelled where its curve first passes one half
+        part = rows[(rows["cell"] == cell) & (rows["p_below"] >= 0.5)]
+        if len(part):
+            offset = float(part["offset"].min())
+            placed = pd.DataFrame({"x": [offset + (-8.0 if offset < 0 else 8.0)], "y": [0.5], "label": [cell]})
+            figure = figure + label(placed, "#B3471B", hjust=1.0 if offset < 0 else 0.0, size=5.0)
+    return (
+        figure
+        + scale_y_continuous(limits=[0, 1.02], breaks=[0, 0.25, 0.5, 0.75, 1])
+        + labs(x="Cycles after the observed crossing", y=f"Probability below {threshold:.0f}%")
+        + site_theme()
+        + canvas(440, 300)
+    )
+
+
+def candidate_ranking(table: pd.DataFrame, chosen: list[str], names: dict[str, str]):  # noqa: ANN201
+    """Every candidate diagnostic ranked by its association with the state of health, with the chosen ones marked.
+
+    Args:
+        table: Rows with ``feature``, ``rho`` and ``rank``, best first, from :func:`bayes.data.calce.rank_candidates`.
+        chosen: The diagnostics that the model uses, drawn filled in blue.
+        names: Printed name of each chosen diagnostic.
+
+    Returns:
+        The figure: one hollow slate point for each candidate and a labelled blue point for each chosen one.
+    """
+    frame = table.assign(kind=np.where(table["feature"].isin(chosen), "Chosen", "Candidate"))
+    picked = frame[frame["kind"] == "Chosen"].sort_values("rank").reset_index(drop=True)
+    left = 0.55 * float(table["rank"].max())  # the labels sit in the empty upper right, joined to their points by lines
+    heights = [0.97 - 0.075 * index for index in range(len(picked))]
+    picked = picked.assign(
+        x=left + 2.0, y=pd.Series(heights, index=picked.index), label=picked["feature"].map(names), xend=picked["rank"]
+    )
+    joins = picked.assign(x=left, yend=picked["rho"])
+    return (
+        ggplot(frame, aes("rank", "rho"))
+        + geom_point(aes(color="kind", fill="kind", size="kind"), shape=21, stroke=1.0)
+        + scale_color_manual(values={"Candidate": SLATE, "Chosen": BLUE})
+        + scale_fill_manual(values={"Candidate": "white", "Chosen": BLUE})
+        + scale_size_manual(values={"Candidate": 1.6, "Chosen": 3.6})
+        + geom_segment(
+            aes(x="x", xend="xend", y="y", yend="yend"), data=joins, color=tint(BLUE, 0.4), size=0.7, inherit_aes=False
+        )
+        + label(picked, INK, size=5.0)
+        + scale_y_continuous(limits=[0.0, 1.0], breaks=[0, 0.25, 0.5, 0.75, 1])
+        + labs(x=f"Rank among {len(table)} candidates", y="Association with the state of health")
         + site_theme()
         + canvas(440, 300)
     )
