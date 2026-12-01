@@ -59,9 +59,17 @@ def test_prior_densities_labels_each_prior_with_its_weight():
     assert {"Engineer (40)", "Weak (1)"} <= labels_of(figure)
 
 
-def test_interval_contrast_prints_each_interval():
-    rows = pd.DataFrame({"method": ["Exact", "Engineer"], "low": [0.6, 4.6], "mid": [2.9, 9.0], "high": [56.0, 22.0]})
-    assert {"0.6 to 56", "4.6 to 22"} <= labels_of(lifetime.interval_contrast(rows, "Engineer"))
+def test_life_intervals_prints_each_interval_and_the_exact_one():
+    life = np.geomspace(0.5, 50.0, 60)
+    curves = pd.concat(
+        [
+            pd.DataFrame({"life": life, "density": np.exp(-((np.log(life) - np.log(m)) ** 2)), "prior": n})
+            for n, m in (("A", 3.0), ("B", 9.0))
+        ]
+    )
+    intervals = pd.DataFrame({"prior": ["A", "B"], "low": [1.6, 4.6], "high": [7.6, 22.0]})
+    labels = labels_of(lifetime.life_intervals(curves, intervals, (0.6, 56.0), "B"))
+    assert {"1.6 to 7.6", "4.6 to 22.0", "0.6 to 56"} <= labels
 
 
 def test_rank_plot_draws_one_band_and_a_line_for_each_chain():

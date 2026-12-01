@@ -121,7 +121,7 @@ def prior_check(shares: np.ndarray, observed: int, source: str = "prior"):  # no
         + scale_color_manual(values={"Observed": ORANGE, "Other": SLATE})
         + label(pointer, INK, hjust=0.5, size=5.4)
         + scale_x_continuous(breaks=list(range(len(shares))))
-        + scale_y_continuous(limits=[0, float(shares.max()) * 1.1])
+        + scale_y_continuous(limits=[-0.025, float(shares.max()) * 1.1])
         + labs(x="Failures in the pilot", y=f"Share of {source} predictive draws")
         + site_theme()
         + canvas(440, 300)
@@ -146,8 +146,8 @@ def traces(draws: np.ndarray):  # noqa: ANN201
         }
     )
     return (
-        ggplot(frame, aes("iteration", "rate", group="chain"))
-        + geom_line(color=BLUE, size=0.5, alpha=0.7)
+        ggplot(frame, aes("iteration", "rate"))
+        + geom_line(aes(group="chain"), color=BLUE, size=0.5, alpha=0.7)
         + ggmarginal("r", size=0.22, layer=geom_density(color=BLUE, fill=tint(BLUE, 0.75), size=0.8))
         + labs(x="Iteration", y="Failure rate (per machine-year)")
         + site_theme()
@@ -304,33 +304,84 @@ def prior_densities(priors: dict[str, tuple[float, float]], subject: str, grid: 
     )
 
 
-def interval_contrast(rows: pd.DataFrame, subject: str):  # noqa: ANN201
-    """Interval of the mean life from the exact method and from each prior, on a logarithmic axis.
+def life_intervals(curves: pd.DataFrame, intervals: pd.DataFrame, exact: tuple[float, float], subject: str):  # noqa: ANN201
+    """Posterior of the mean life under each prior with its central interval shaded, above the exact interval.
+
+    Each curve is the density of the mean life on a logarithmic axis, so that equal distances are equal ratios. The
+    shaded part is the central interval, and the bar at the bottom is the exact interval of the pilot alone, which has
+    no density because it comes from a frequentist method.
 
     Args:
-        rows: One row for each method with ``method``, ``low``, ``mid`` and ``high``, in years.
-        subject: Name of the method that the post is about, drawn in blue; the others are slate.
+        curves: Rows with ``life`` (years), ``density`` (per unit of log life) and ``prior``, in the order of the
+            priors from top to bottom.
+        intervals: One row for each prior with ``prior``, ``low`` and ``high``, in years.
+        exact: Lower and upper limit of the exact interval, in years.
+        subject: Name of the prior that the post is about, drawn in blue; the others are slate.
 
     Returns:
         The figure.
     """
-    order = list(rows["method"])
-    frame = rows.assign(colour=np.where(rows["method"] == subject, "Subject", "Other"))
-    names = frame.assign(
-        x=frame["high"] * 1.25,
-        label=[
-            f"{low:.1f} to {high:.0f}" if high >= 10 else f"{low:.1f} to {high:.1f}"
-            for low, high in zip(frame["low"], frame["high"], strict=True)
-        ],
+    order = list(dict.fromkeys(curves["prior"]))
+    bounds = intervals.set_index("prior")
+    shaded = pd.concat(
+        [
+            frame[(frame["life"] >= bounds.loc[name, "low"]) & (frame["life"] <= bounds.loc[name, "high"])]
+            for name, frame in curves.groupby("prior", sort=False)
+        ]
     )
+    fills = {name: tint(BLUE, 0.35) if name == subject else tint(SLATE, 0.55) for name in order}
+    marks = pd.DataFrame(
+        {
+            "x": [float(bounds.loc[name, "high"]) * 1.15 for name in order],
+            "prior": order,
+            "label": [f"{bounds.loc[name, 'low']:.1f} to {bounds.loc[name, 'high']:.1f}" for name in order],
+        }
+    )
+    bar = pd.DataFrame(
+        {
+            "x": [exact[0]],
+            "xend": [exact[1]],
+            "x2": [exact[1] * 1.12],
+            "y": ["Exact, no prior"],
+            "label": [f"{exact[0]:.1f} to {exact[1]:.0f}"],
+        }
+    )
+    rows = ["Exact, no prior", *order]
     return (
-        ggplot(frame, aes(y="method"))
-        + geom_segment(aes(x="low", xend="high", yend="method", color="colour"), size=1.8)
-        + geom_point(aes(x="mid", color="colour"), shape=21, fill="white", size=3.6, stroke=1.4)
-        + scale_color_manual(values={"Subject": BLUE, "Other": SLATE})
-        + label(names.rename(columns={"method": "y"}), INK, size=5.2)
-        + scale_x_log10(breaks=[0.5, 1, 2, 5, 10, 20, 50], limits=[0.4, 150])
-        + scale_y_discrete(limits=order[::-1])
+        ggplot(curves, aes("life", "prior", height="density", fill="prior"))
+        + geom_area_ridges(stat="identity", scale=0.95, color=INK, size=0.5, fill="white")
+        + geom_area_ridges(
+            aes("life", "prior", height="density", fill="prior"),
+            data=shaded,
+            stat="identity",
+            scale=0.95,
+            color=INK,
+            size=0.5,
+            inherit_aes=False,
+        )
+        + geom_segment(aes(x="x", xend="xend", y="y", yend="y"), data=bar, color=SLATE, size=2.0, inherit_aes=False)
+        + geom_text(
+            aes("x2", "y", label="label"),
+            data=bar,
+            hjust=0.0,
+            size=5.2,
+            color=INK,
+            family=SITE_FONT,
+            inherit_aes=False,
+        )
+        + geom_text(
+            aes("x", "prior", label="label"),
+            data=marks,
+            nudge_y=0.25,
+            hjust=0.0,
+            size=5.2,
+            color=INK,
+            family=SITE_FONT,
+            inherit_aes=False,
+        )
+        + scale_fill_manual(values=fills)
+        + scale_x_log10(breaks=[0.5, 1, 2, 5, 10, 20, 50], limits=[0.4, 400])
+        + scale_y_discrete(limits=rows[::-1])
         + labs(x="Mean life (years, logarithmic scale)", y="")
         + site_theme()
         + theme(axis_text_y=element_text(size=11))
@@ -609,8 +660,14 @@ def sensitivity_dots(rows: pd.DataFrame, threshold: float = 0.05):  # noqa: ANN2
             "source": np.repeat(["Prior", "Likelihood"], len(order)),
         }
     )
-    top = float(frame["value"].max())
-    heads = pd.DataFrame({"x": [0.0, top * 0.55], "y": [len(order) + 0.7] * 2, "label": ["Prior", "Likelihood"]})
+    first = rows.iloc[0]
+    heads = pd.DataFrame(
+        {
+            "x": [float(first["sensitivity_prior"]), float(first["sensitivity_likelihood"])],
+            "y": [len(order) + 0.45] * 2,
+            "label": ["Prior", "Likelihood"],
+        }
+    )
     return (
         ggplot(frame, aes("value", "prior"))
         + geom_vline(xintercept=threshold, color=SLATE, linetype="dotted", size=0.6)
@@ -618,8 +675,8 @@ def sensitivity_dots(rows: pd.DataFrame, threshold: float = 0.05):  # noqa: ANN2
         + scale_color_manual(values={"Prior": BLUE, "Likelihood": SLATE})
         + scale_fill_manual(values={"Prior": BLUE, "Likelihood": "white"})
         + scale_shape_manual(values={"Prior": 21, "Likelihood": 21})
-        + label(heads.iloc[[0]], BLUE, hjust=0.0, size=5.4)
-        + label(heads.iloc[[1]], SLATE, hjust=0.0, size=5.4)
+        + label(heads.iloc[[0]], BLUE, hjust=0.5, size=5.4)
+        + label(heads.iloc[[1]], SLATE, hjust=0.5, size=5.4)
         + label(
             pd.DataFrame({"x": [threshold + 0.004], "y": [0.35], "label": [f"Notable above {threshold:g}"]}),
             SLATE,
