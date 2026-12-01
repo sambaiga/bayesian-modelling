@@ -84,7 +84,7 @@ def test_power_scaling_flags_a_prior_and_a_likelihood_that_both_move_the_posteri
     with lifetime.failure_model(4.0, 40.0, 1, 2.85):
         idata = pm.sample(500, tune=500, chains=4, cores=1, random_seed=1, progressbar=False)
         pm.compute_log_likelihood(idata, progressbar=False)
-        pm.compute_log_prior(idata, progressbar=False)
+        pm.stats.compute_log_prior(idata, progressbar=False)
     result = inference.power_scaling(idata)
     assert result["prior"] > 0.05 and result["likelihood"] > 0.05
     assert "prior-data conflict" in str(result["diagnosis"])
