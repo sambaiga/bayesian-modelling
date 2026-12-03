@@ -10,6 +10,7 @@ from __future__ import annotations
 
 from lets_plot import (
     aes,
+    arrow,
     element_blank,
     geom_bar,
     geom_line,
@@ -86,30 +87,31 @@ def season_rain(story: SeasonStory, record_day: float):  # noqa: ANN201
             color="rgba(0,0,0,0)",
             inherit_aes=False,
         )
+    early = story.trigger < WINDOW / 2  # the label of an early trigger runs to its right, of a late one to its left
+    peak = float(np.nanmax(np.append(story.rain[np.asarray(valid) - 1], 0.0)))
     notes = [
-        (story.trigger - 1.5, 0.95 * top, f"First 20 mm in three days, {_date(story, story.trigger)}", ORANGE, 1.0),
+        (
+            story.trigger - 0.6 if early else story.trigger - 1.5,
+            0.95 * top,
+            f"First 20 mm in three days, {_date(story, story.trigger)}",
+            ORANGE,
+            0.0 if early else 1.0,
+        ),
         (record_day - 1.5, 0.80 * top, f"Record's best day, {_date(story, round(record_day))}", SLATE, 1.0),
         (story.onset - 1.5, 0.64 * top, f"Onset, {_date(story, story.onset)}", BLUE, 1.0),
     ]
     if story.dry_start is not None and story.dry_end is not None:
-        notes.append(((story.dry_start + story.dry_end) / 2, 0.36 * top, "Seven dry days", SLATE, 0.5))
+        notes.append((story.dry_start - 0.4, 0.25 * top, "Seven dry days", SLATE, 0.0))
+    if not early:  # a leader from the high label down to the bars; an early label stands right above its bars
+        leader = pd.DataFrame(
+            {"x": [story.trigger - 1.5], "xend": [story.trigger - 0.5], "y": [0.92 * top], "yend": [peak + 1.0]}
+        )
+        plot += geom_segment(
+            aes(x="x", xend="xend", y="y", yend="yend"), data=leader, color=ORANGE, size=0.6, inherit_aes=False
+        )
     plot = (
         plot
         + geom_bar(aes("day", "rain", fill="kind"), data=bars, stat="identity", width=0.85, color="rgba(0,0,0,0)")
-        + geom_segment(
-            aes(x="x", xend="xend", y="y", yend="yend"),
-            data=pd.DataFrame(
-                {
-                    "x": [story.trigger - 1.5],
-                    "xend": [story.trigger - 0.5],
-                    "y": [0.9 * top],
-                    "yend": [float(np.nanmax(np.append(story.rain[np.asarray(valid) - 1], 0.0))) + 1.0],
-                }
-            ),
-            color=ORANGE,
-            size=0.6,
-            inherit_aes=False,
-        )
         + geom_vline(xintercept=record_day, color=SLATE, linetype="dotted", size=0.8)
         + geom_vline(xintercept=story.onset, color=BLUE, size=1.4)
         + scale_fill_manual(values={"rain": tint(SLATE, 0.4), "trigger": ORANGE})
@@ -327,5 +329,65 @@ def slope_update(updates: pd.DataFrame, data: str, limits: tuple[float, float] =
             axis_ticks_y=element_blank(),
         )
         + guides(color=guide_legend(nrow=2), linetype=guide_legend(nrow=2), size=guide_legend(nrow=2))
+        + canvas(440, 300)
+    )
+
+
+def rule_shift(comparison: pd.DataFrame, reference: str, other: str):  # noqa: ANN201
+    """The median onset of each region under two rules of the onset, joined by an arrow from one to the other.
+
+    Args:
+        comparison: The result of :func:`bayes.climate.onset.compare_rules` for at least the two rules.
+        reference: The rule the arrow starts from, drawn in slate.
+        other: The rule the arrow points to, drawn in blue.
+
+    Returns:
+        The figure, the region with the latest onset under the reference rule at the bottom, with the seasons without
+        an onset under each rule written at the right in orange where either rule has one.
+
+    Raises:
+        ValueError: If either rule is missing from the comparison.
+    """
+    missing = {reference, other} - set(comparison["rule"])
+    if missing:
+        raise ValueError(f"the comparison has no rule {sorted(missing)}")
+    start = comparison[comparison["rule"] == reference].set_index("region")
+    end = comparison[comparison["rule"] == other].set_index("region").reindex(start.index)
+    pairs = pd.DataFrame({"region": start.index, "start": start["median"].to_numpy(), "end": end["median"].to_numpy()})
+    order = list(pairs.sort_values("start", ascending=False)["region"])
+    marks = pd.concat(
+        [
+            pairs.assign(x=pairs["start"], rule=reference),
+            pairs.assign(x=pairs["end"], rule=other),
+        ]
+    )
+    censored = pd.DataFrame(
+        {"y": start.index, "before": start["censored"].to_numpy(), "after": end["censored"].to_numpy()}
+    )
+    censored = censored[(censored["before"] > 0) | (censored["after"] > 0)]
+    notes = censored.assign(
+        x=72.0,
+        label=[f"{int(a)} to {int(b)} no onset" for a, b in zip(censored["before"], censored["after"], strict=True)],
+    )[["x", "y", "label"]]
+    return (
+        ggplot()
+        + geom_segment(
+            aes(x="start", xend="end", y="region", yend="region"),
+            data=pairs,
+            color=tint(SLATE, 0.35),
+            size=0.8,
+            arrow=arrow(length=6, type="closed"),
+            spacer=5,
+        )
+        + geom_point(aes("x", "region", color="rule", fill="rule"), data=marks, shape=21, size=3.6, stroke=1.2)
+        + scale_color_manual(values={reference: SLATE, other: BLUE})
+        + scale_fill_manual(values={reference: "white", other: BLUE})
+        + label(notes, ORANGE, size=5.0)
+        + scale_y_discrete(limits=order)
+        + scale_x_continuous(limits=[0.0, 100.0], breaks=[1, 31, 62, 92], labels=["1 Nov", "1 Dec", "1 Jan", "31 Jan"])
+        + labs(x="Median onset day", y="")
+        + site_theme()
+        + theme(legend_position="bottom", legend_title=element_blank())
+        + guides(color=guide_legend(nrow=1), fill=guide_legend(nrow=1))
         + canvas(440, 300)
     )

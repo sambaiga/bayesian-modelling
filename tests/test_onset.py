@@ -241,3 +241,93 @@ def test_a_season_point_gives_the_dipole_the_onset_day_and_a_label_for_one_seaso
     assert point.iloc[0].to_dict() == {"region": "A", "dmi": -0.45, "onset": 89.0, "label": "2025"}
     with pytest.raises(ValueError, match="expected one row"):
         onset.season_point(table, "C", 2025)
+
+
+TMA = onset.TMA_RULE
+TMA_BACK = TMA["trigger_days"] - 1
+TMA_LENGTH = TMA_BACK + onset.WINDOW_DAYS + TMA["lookahead_days"]
+
+
+def tma_season(steady_from: int, steady: float = 2.0) -> np.ndarray:
+    """A season of 2 mm a day from ``steady_from`` on, wet but too light to trigger alone, laid out for the TMA rule."""
+    rain = np.zeros(TMA_LENGTH)
+    rain[steady_from + TMA_BACK :] = steady
+    return rain
+
+
+def tma_onset(rain: np.ndarray) -> tuple[int | None, str]:
+    return onset.first_onset(rain, **TMA)
+
+
+def test_the_tma_rule_needs_two_wet_days_so_a_single_heavy_day_does_not_trigger():
+    rain = tma_season(70)
+    rain[20 + TMA_BACK] = 30.0  # 30 mm on one day of a dry spell: enough rain but one wet day
+    rain[50 + TMA_BACK : 52 + TMA_BACK] = 10.0  # two wet days of 10 mm, then steady rain
+    rain[52 + TMA_BACK : 70 + TMA_BACK] = 2.0
+    assert tma_onset(rain) == (51, "confirmed")
+    # the rule as defined takes the single heavy day as a trigger when no dry run follows
+    single = np.zeros(LENGTH)
+    single[20 + onset.LOOKBACK_DAYS] = 30.0
+    single[21 + onset.LOOKBACK_DAYS :] = 6.0
+    assert onset.first_onset(single) == (20, "confirmed")
+
+
+def test_the_tma_rule_sums_four_days_and_reads_three_days_before_the_window():
+    rain = tma_season(0)
+    rain[:TMA_BACK] = 6.0  # 18 mm in the three days before 1 November, then 2 mm on day 0
+    assert tma_onset(rain) == (0, "confirmed")
+
+
+def test_a_ten_day_dry_spell_within_thirty_days_is_a_tma_false_start_and_a_nine_day_one_is_not():
+    rain = tma_season(40)
+    rain[10 + TMA_BACK : 12 + TMA_BACK] = 10.0  # trigger on day 11
+    rain[12 + TMA_BACK : 40 + TMA_BACK] = 2.0
+    rain[20 + TMA_BACK : 30 + TMA_BACK] = 0.5  # ten days below 1 mm, inside the 30 days after day 11
+    assert tma_onset(rain)[0] != 11
+    rain[29 + TMA_BACK] = 2.0  # the dry spell is now nine days
+    assert tma_onset(rain) == (11, "confirmed")
+
+
+def test_a_trigger_cannot_ask_for_more_wet_days_than_it_has_days():
+    with pytest.raises(ValueError, match="cannot hold"):
+        onset.first_onset(np.zeros(TMA_LENGTH), trigger_days=2, wet_days=3)
+
+
+def test_the_rule_as_defined_is_unchanged_by_the_new_arguments_at_their_defaults():
+    rain = season(60)
+    rain[20 + onset.LOOKBACK_DAYS : 23 + onset.LOOKBACK_DAYS] = 12.0
+    assert onset.first_onset(rain, trigger_days=3, wet_days=0) == onset.first_onset(rain) == (61, "confirmed")
+
+
+def test_the_tma_table_of_the_shipped_rainfall_keeps_every_season_and_is_built_with_four_day_triggers():
+    rainfall = load.regional_rainfall()
+    table = onset.onset_table(rainfall, **TMA)
+    defined = onset.onset_table(rainfall)
+    assert len(table) == len(defined) == 264
+    assert set(table["status"]) <= {"confirmed", "no_onset"}
+
+
+def test_a_tma_trigger_needs_two_wet_days_and_reads_four_days():
+    rain = np.zeros(TMA_LENGTH)
+    rain[20 + TMA_BACK] = 30.0  # one wet day
+    assert onset.first_trigger(rain, 20.0, 4, 2, 1.0) is None
+    rain[21 + TMA_BACK] = 1.0  # a second wet day within four days
+    assert onset.first_trigger(rain, 20.0, 4, 2, 1.0) == 21
+    assert onset.first_trigger(rain, 20.0, 4, 0, 1.0) == 20
+
+
+def test_compare_rules_gives_the_counts_of_each_rule_and_the_median_as_an_elapsed_day():
+    rainfall = load.regional_rainfall()
+    frame = onset.compare_rules(rainfall, {"Series": {}, "TMA": onset.TMA_RULE})
+    series = frame[frame["rule"] == "Series"].set_index("region")
+    tma = frame[frame["rule"] == "TMA"].set_index("region")
+    assert int(series["censored"].sum()) == 23
+    assert int(series["false_starts"].sum()) == int(
+        onset.first_triggers(rainfall, onset.onset_table(rainfall))["false_start"].sum()
+    )
+    table = onset.onset_table(rainfall)
+    assert series.loc["Dodoma", "median"] == pytest.approx(
+        table[(table["region"] == "Dodoma") & table["event"]]["time"].median()
+    )
+    assert (tma["censored"] <= series["censored"]).all()
+    assert (tma["seasons"] == 44).all()
