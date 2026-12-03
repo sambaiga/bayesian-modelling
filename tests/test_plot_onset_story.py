@@ -109,7 +109,14 @@ def test_a_trigger_that_starts_before_the_window_reads_only_the_days_inside_it()
     rain[0] = 25.0  # the trigger completes on the first day, and its first two days lie before the window
     rain[91] = 50.0  # the last day, which a negative index would wrongly read
     story = season()._replace(rain=rain, trigger=1, trigger_days=(-1, 0, 1))
-    assert leader_end(story_plots.season_rain(story, 60.0)) == pytest.approx(26.0)
+    figure = story_plots.season_rain(story, 60.0)
+    assert "First 20 mm in three days, 1 Nov" in spec(figure)
+    # an early trigger is labelled above its bars without a leader
+    assert all(layer["geom"] != "segment" for layer in figure.as_dict()["layers"])
+
+
+def test_a_late_trigger_has_a_leader_that_ends_just_above_its_tallest_bar():
+    assert leader_end(story_plots.season_rain(season(), 60.0)) == pytest.approx(14.0)
 
 
 def test_the_region_figure_draws_without_a_label_when_no_region_has_a_season_without_an_onset():
@@ -131,3 +138,29 @@ def test_a_season_with_unobserved_days_draws_them_as_no_rain():
     rain = story.rain.copy()
     rain[10:20] = np.nan
     assert "<svg" in story_plots.season_rain(story._replace(rain=rain), 60.0).to_svg()
+
+
+def comparison() -> pd.DataFrame:
+    return pd.DataFrame(
+        {
+            "rule": ["Series", "Series", "TMA", "TMA"],
+            "region": ["A", "B", "A", "B"],
+            "seasons": [44, 44, 44, 44],
+            "censored": [15, 0, 4, 0],
+            "false_starts": [31, 23, 12, 1],
+            "median": [52.0, 31.0, 40.0, 14.5],
+        }
+    )
+
+
+def test_the_rule_figure_writes_the_change_of_censoring_only_for_a_region_that_has_any():
+    figure = story_plots.rule_shift(comparison(), "Series", "TMA")
+    text = spec(figure)
+    assert "15 to 4 no onset" in text and "0 to 0 no onset" not in text
+    segment = next(layer for layer in figure.as_dict()["layers"] if layer["geom"] == "segment")
+    assert list(segment["data"]["start"]) == [52.0, 31.0] and list(segment["data"]["end"]) == [40.0, 14.5]
+
+
+def test_the_rule_figure_refuses_a_rule_that_the_comparison_lacks():
+    with pytest.raises(ValueError, match="no rule"):
+        story_plots.rule_shift(comparison(), "Series", "Other")

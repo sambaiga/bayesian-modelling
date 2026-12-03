@@ -24,6 +24,7 @@ TRIGGER_MM = 20.0
 DRY_MM = 5.0
 DRY_RUN_DAYS = 7
 LOOKAHEAD_DAYS = 21
+WET_MM = 1.0
 MIN_COVERAGE = 0.9
 STATUSES = ("confirmed", "no_onset", "pending")
 VARIANTS: dict[str, dict[str, Any]] = {
@@ -37,6 +38,19 @@ VARIANTS: dict[str, dict[str, Any]] = {
     "Dry day below 3 mm": {"dry_mm": 3.0},
     "Dry day below 7 mm": {"dry_mm": 7.0},
 }
+# The standard technique of the Tanzania Meteorological Authority, as Roy and Troccoli state it for the seasons of
+# March to May and October to December: more than 20 mm in four days with at least two wet days of 1 mm or more, and no
+# dry spell of 10 days or more within the following 30 days. A dry day is one that is not wet. The trigger here counts
+# 20 mm itself, which a regional mean of daily rainfall reaches exactly with probability zero.
+TMA_RULE: dict[str, Any] = {
+    "trigger_mm": 20.0,
+    "trigger_days": 4,
+    "wet_days": 2,
+    "wet_mm": WET_MM,
+    "dry_mm": WET_MM,
+    "dry_run_days": 10,
+    "lookahead_days": 30,
+}
 
 
 def first_onset(
@@ -45,12 +59,16 @@ def first_onset(
     dry_mm: float = DRY_MM,
     dry_run_days: int = DRY_RUN_DAYS,
     lookahead_days: int = LOOKAHEAD_DAYS,
+    trigger_days: int = LOOKBACK_DAYS + 1,
+    wet_days: int = 0,
+    wet_mm: float = WET_MM,
 ) -> tuple[int | None, str]:
     """The first confirmed onset in the window of one season.
 
-    The array starts ``LOOKBACK_DAYS`` before the first day of the window, so that a trigger on day 0 can use the two
-    days before it, and ends ``lookahead_days`` after the last day of the window, so that the last trigger can be
-    confirmed. A day that is not observed is ``NaN``: it cannot complete a trigger and does not count as dry.
+    The array starts ``trigger_days - 1`` days before the first day of the window (``LOOKBACK_DAYS`` for the rule as
+    defined), so that a trigger on day 0 can use the days before it, and ends ``lookahead_days`` after the last day of
+    the window, so that the last trigger can be confirmed. A day that is not observed is ``NaN``: it cannot complete a
+    trigger and does not count as dry.
 
     Args:
         rain: Daily rainfall in millimetres, with ``NaN`` for a day that is not observed.
@@ -58,6 +76,9 @@ def first_onset(
         dry_mm: A day with less rain than this is dry.
         dry_run_days: Length of a run of dry days that makes a trigger a false start.
         lookahead_days: Days after the trigger in which a dry run is a false start.
+        trigger_days: Days whose rain is summed for the trigger, ending on the day itself.
+        wet_days: Least number of wet days among the days of the trigger.
+        wet_mm: A day with at least this much rain is wet.
 
     Returns:
         The day of the onset, counted from the first day of the window, or ``None``, and the status: ``"confirmed"``,
@@ -65,21 +86,24 @@ def first_onset(
         trigger could not be confirmed because the record ends within its look-ahead.
 
     Raises:
-        ValueError: If the array is shorter than the window with its look-back and look-ahead.
+        ValueError: If the array is shorter than the window with its look-back and look-ahead, or the trigger has fewer
+            days than it needs wet days.
     """
+    if trigger_days < 1 or wet_days > trigger_days:
+        raise ValueError(f"a trigger of {trigger_days} days cannot hold {wet_days} wet days")
+    lookback = trigger_days - 1
     rain = np.asarray(rain, dtype=float)
-    needed = LOOKBACK_DAYS + WINDOW_DAYS + lookahead_days
+    needed = lookback + WINDOW_DAYS + lookahead_days
     if rain.size < needed:
         raise ValueError(f"the array needs at least {needed} days, got {rain.size}")
-    wet_window = np.lib.stride_tricks.sliding_window_view(rain, LOOKBACK_DAYS + 1)
-    triggered = ~np.isnan(wet_window).any(axis=1) & (np.nansum(wet_window, axis=1) >= trigger_mm)
+    triggered = _triggered(rain, trigger_mm, trigger_days, wet_days, wet_mm)
     dry = (rain < dry_mm).astype(int)  # NaN < 5 is False, so an unobserved day is not dry
     dry_runs = np.lib.stride_tricks.sliding_window_view(dry, dry_run_days).all(axis=1).astype(int)
     starts = np.concatenate([[0], np.cumsum(dry_runs)])  # starts[k] counts the dry runs that begin before day k
     observed = np.flatnonzero(~np.isnan(rain))
     last_seen = int(observed[-1]) if observed.size else -1
     for day in range(WINDOW_DAYS):
-        position = day + LOOKBACK_DAYS  # index of the day in the array
+        position = day + lookback  # index of the day in the array
         if not triggered[day]:
             continue
         first, last = position + 1, position + lookahead_days - dry_run_days + 1  # runs inside the look-ahead
@@ -90,38 +114,67 @@ def first_onset(
     return None, "no_onset"
 
 
-def _season_rain(series: pd.Series, season: int, lookahead_days: int) -> np.ndarray:
+def _triggered(rain: np.ndarray, trigger_mm: float, trigger_days: int, wet_days: int, wet_mm: float) -> np.ndarray:
+    """Whether each day of the array, from the end of the first full trigger, ends a trigger.
+
+    Args:
+        rain: Daily rainfall, with ``NaN`` for a day that is not observed.
+        trigger_mm: Rain of the trigger.
+        trigger_days: Days whose rain is summed, ending on the day itself.
+        wet_days: Least number of wet days among them.
+        wet_mm: A day with at least this much rain is wet.
+
+    Returns:
+        One flag for each window of ``trigger_days`` days, so that flag ``k`` belongs to day ``k + trigger_days - 1``.
+    """
+    windows = np.lib.stride_tricks.sliding_window_view(rain, trigger_days)
+    seen = ~np.isnan(windows).any(axis=1)
+    enough = np.nansum(windows, axis=1) >= trigger_mm
+    wet = (windows >= wet_mm).sum(axis=1) >= wet_days  # NaN >= 1 is False
+    return seen & enough & wet
+
+
+def _season_rain(series: pd.Series, season: int, lookahead_days: int, lookback_days: int = LOOKBACK_DAYS) -> np.ndarray:
     """Daily rain of one season, from the look-back before 1 November to the end of the look-ahead, ``NaN`` if unseen.
 
     Args:
         series: Daily rainfall of one region indexed by date.
         season: Year of the 1 November that starts the season.
         lookahead_days: Days after the window that a trigger of its last day can be confirmed with.
+        lookback_days: Days before 1 November that a trigger on the first day reads.
 
     Returns:
         The array that :func:`first_onset` reads.
     """
     begin = pd.Timestamp(season, 11, 1)
     days = pd.date_range(
-        begin - pd.Timedelta(days=LOOKBACK_DAYS), begin + pd.Timedelta(days=WINDOW_DAYS + lookahead_days - 1)
+        begin - pd.Timedelta(days=lookback_days), begin + pd.Timedelta(days=WINDOW_DAYS + lookahead_days - 1)
     )
     return series.reindex(days).to_numpy()
 
 
-def first_trigger(rain: np.ndarray, trigger_mm: float = TRIGGER_MM) -> int | None:
-    """The first day of the window on which the rain of the last three days reaches the trigger, confirmed or not.
+def first_trigger(
+    rain: np.ndarray,
+    trigger_mm: float = TRIGGER_MM,
+    trigger_days: int = LOOKBACK_DAYS + 1,
+    wet_days: int = 0,
+    wet_mm: float = WET_MM,
+) -> int | None:
+    """The first day of the window on which the rain of the trigger days reaches the trigger, confirmed or not.
 
     Args:
         rain: Daily rainfall as read by :func:`first_onset`, with ``NaN`` for a day that is not observed.
-        trigger_mm: Rain of three days that triggers the search for a confirmation.
+        trigger_mm: Rain of the trigger days that triggers the search for a confirmation.
+        trigger_days: Days whose rain is summed, ending on the day itself.
+        wet_days: Least number of wet days among them.
+        wet_mm: A day with at least this much rain is wet.
 
     Returns:
         The day counted from the first day of the window, as in :func:`first_onset`, or ``None`` when no day of the
         window triggers.
     """
     rain = np.asarray(rain, dtype=float)
-    wet_window = np.lib.stride_tricks.sliding_window_view(rain, LOOKBACK_DAYS + 1)
-    triggered = ~np.isnan(wet_window).any(axis=1) & (np.nansum(wet_window, axis=1) >= trigger_mm)
+    triggered = _triggered(rain, trigger_mm, trigger_days, wet_days, wet_mm)
     days = np.flatnonzero(triggered[:WINDOW_DAYS])
     return int(days[0]) if days.size else None
 
@@ -134,6 +187,9 @@ def onset_table(
     dry_mm: float = DRY_MM,
     dry_run_days: int = DRY_RUN_DAYS,
     lookahead_days: int = LOOKAHEAD_DAYS,
+    trigger_days: int = LOOKBACK_DAYS + 1,
+    wet_days: int = 0,
+    wet_mm: float = WET_MM,
 ) -> pd.DataFrame:
     """The onset of every season of every region, with its censoring.
 
@@ -149,6 +205,9 @@ def onset_table(
         dry_mm: A day with less rain than this is dry.
         dry_run_days: Length of a run of dry days that makes a trigger a false start.
         lookahead_days: Days after the trigger in which a dry run is a false start.
+        trigger_days: Days whose rain is summed for the trigger.
+        wet_days: Least number of wet days among the days of the trigger.
+        wet_mm: A day with at least this much rain is wet.
 
     Returns:
         Rows with ``region``, ``season``, ``onset`` (day from 1 November, ``NaN`` without one), ``event`` (true when an
@@ -161,11 +220,14 @@ def onset_table(
             "rainfall_mm"
         ]
         for season in range(first, last + 1):
-            rain = _season_rain(series, season, lookahead_days)
-            window = rain[LOOKBACK_DAYS : LOOKBACK_DAYS + WINDOW_DAYS]
+            lookback = trigger_days - 1
+            rain = _season_rain(series, season, lookahead_days, lookback)
+            window = rain[lookback : lookback + WINDOW_DAYS]
             if np.isnan(window).mean() > 1 - MIN_COVERAGE:
                 continue
-            onset, status = first_onset(rain, trigger_mm, dry_mm, dry_run_days, lookahead_days)
+            onset, status = first_onset(
+                rain, trigger_mm, dry_mm, dry_run_days, lookahead_days, trigger_days, wet_days, wet_mm
+            )
             if status == "pending":
                 continue
             rows.append(
@@ -258,7 +320,13 @@ def seasonal_independence(table: pd.DataFrame) -> dict[str, float]:
 
 
 def first_triggers(
-    daily: pd.DataFrame, table: pd.DataFrame, lookahead_days: int = LOOKAHEAD_DAYS, trigger_mm: float = TRIGGER_MM
+    daily: pd.DataFrame,
+    table: pd.DataFrame,
+    lookahead_days: int = LOOKAHEAD_DAYS,
+    trigger_mm: float = TRIGGER_MM,
+    trigger_days: int = LOOKBACK_DAYS + 1,
+    wet_days: int = 0,
+    wet_mm: float = WET_MM,
 ) -> pd.DataFrame:
     """For each season of the table, the day of its first trigger and whether that trigger was a false start.
 
@@ -270,6 +338,9 @@ def first_triggers(
         table: The result of :func:`onset_table` for the same rainfall.
         lookahead_days: The look-ahead that built the table.
         trigger_mm: The trigger that built the table.
+        trigger_days: The days of the trigger that built the table.
+        wet_days: The wet days of the trigger that built the table.
+        wet_mm: The rain of a wet day that built the table.
 
     Returns:
         One row for each row of the table with ``region``, ``season``, ``trigger`` (days elapsed at the first
@@ -281,7 +352,8 @@ def first_triggers(
         unique = group.drop_duplicates("date")
         series = unique.set_index(pd.to_datetime(unique["date"]))["rainfall_mm"]
         for record in table[table["region"] == region].itertuples():
-            day = first_trigger(_season_rain(series, int(record.season), lookahead_days), trigger_mm)
+            rain = _season_rain(series, int(record.season), lookahead_days, trigger_days - 1)
+            day = first_trigger(rain, trigger_mm, trigger_days, wet_days, wet_mm)
             elapsed = np.nan if day is None else day + 1.0
             rows.append(
                 {
@@ -294,6 +366,47 @@ def first_triggers(
                 }
             )
     return pd.DataFrame(rows)
+
+
+def compare_rules(
+    daily: pd.DataFrame, rules: dict[str, dict[str, Any]], first: int = 1981, last: int = 2025
+) -> pd.DataFrame:
+    """The onset, the censoring and the false starts of each region under several rules of the onset.
+
+    A rule is a set of arguments of :func:`onset_table`. Comparing two rules shows which results belong to the rainfall
+    and which to the definition: the day of the onset, the share of seasons without one and the share of first falls
+    that were false starts all depend on what counts as a dry day.
+
+    Args:
+        daily: Rows with ``region``, ``date`` and ``rainfall_mm``.
+        rules: Name of each rule and the arguments of :func:`onset_table` that define it.
+        first: First season, as the year of its 1 November.
+        last: Last season.
+
+    Returns:
+        One row for each rule and region with ``rule``, ``region``, ``seasons``, ``censored`` (seasons without an
+        onset), ``false_starts`` (seasons whose first trigger was not the onset) and ``median`` (median day elapsed at
+        the onset of the seasons that have one, so that 1 is 1 November).
+    """
+    frames = []
+    for name, constants in rules.items():
+        table = onset_table(daily, first, last, **constants)
+        trigger = {
+            key: constants[key]
+            for key in ("lookahead_days", "trigger_mm", "trigger_days", "wet_days", "wet_mm")
+            if key in constants
+        }
+        starts = first_triggers(daily, table, **trigger)
+        summary = table.groupby("region").agg(
+            seasons=("event", "size"),
+            censored=("event", lambda event: int((~event).sum())),
+            median=("onset", "median"),
+        )
+        summary["median"] = summary["median"] + 1.0  # the onset counts day 0, the elapsed day counts 1 November as 1
+        summary["false_starts"] = starts.groupby("region")["false_start"].sum().astype(int)
+        frames.append(summary.reset_index().assign(rule=name))
+    columns = ["rule", "region", "seasons", "censored", "false_starts", "median"]
+    return pd.concat(frames, ignore_index=True)[columns]
 
 
 class SeasonStory(NamedTuple):
