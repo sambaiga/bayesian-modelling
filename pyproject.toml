@@ -3,7 +3,7 @@ name = "bayesian-modelling"
 version = "0.1.0"
 description = "The Bayesian Modelling package provides tools and utilities for performing Bayesian statistical modeling and analysis."
 readme = "README.md"
-requires-python = ">=3.11"
+requires-python = ">=3.12"
 dependencies = [
     "altair>=5.5.0",
     "pytensor>=2.31",
@@ -26,6 +26,7 @@ dependencies = [
     "lets-plot>=4.11.0",
     "numba>=0.62.1",
     "great-tables>=0.20.0",
+    "pundamilia>=0.1.1",
 ]
 
 [project.optional-dependencies]
