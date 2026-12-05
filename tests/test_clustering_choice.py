@@ -120,3 +120,11 @@ def test_composition_counts_every_meter_once_and_isolates_the_irregular_meters_a
     table = choice.composition(people, 5)
     assert table.to_numpy().sum() == len(people.shapes)
     assert table.iloc[-1].to_dict() == {"evening": 0, "morning": 0, "daytime": 0, "night": 0, "none": 4}
+
+
+def test_recovery_leaves_the_count_without_a_minimum_missing_when_none_was_studied():
+    results = pd.DataFrame(
+        {"noise": [1.0, 1.0], "seed": [1, 2], "minimum": [9, 9], "rule": ["Silhouette"] * 2, "k": [4, 5]}
+    )
+    table = choice.recovery(results).set_index("rule")
+    assert np.isnan(table.loc["Silhouette", "none"]) and table.loc["Silhouette", "minimum"] == 1
