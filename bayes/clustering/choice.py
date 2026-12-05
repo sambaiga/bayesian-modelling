@@ -7,9 +7,11 @@ the post and counts the results, so that a notebook cell calls one function and 
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Sequence
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from pathlib import Path
 
+from milia import make
 from milia.cluster import selection, validation
 from milia.data import prep, profiles, synthetic
 import numpy as np
@@ -199,3 +201,42 @@ def scores(sweep: pd.DataFrame, minimum: int) -> pd.DataFrame:
     frame["top"] = frame["k"].eq(int(ranked.index[0]))
     frame["chosen"] = frame["k"].eq(int(constrained.index[0]))
     return frame
+
+
+def stored(path: Path, compute: Callable[[], pd.DataFrame]) -> pd.DataFrame:
+    """A table read from its file, or computed and written there when the file does not exist yet.
+
+    The sweeps and the study take minutes, so the notebook of the post computes each once and reads it afterwards.
+
+    Args:
+        path: CSV file of the table.
+        compute: Computes the table when the file is missing.
+
+    Returns:
+        The table, as read back from the file, so that a first run and a later run return the same values.
+    """
+    if not path.exists():
+        path.parent.mkdir(parents=True, exist_ok=True)
+        compute().to_csv(path, index=False)
+    return pd.read_csv(path)
+
+
+def composition(people: Population, k: int, seed: int = 0) -> pd.DataFrame:
+    """The planted pattern of the meters in each group of a k-means partition.
+
+    Args:
+        people: The population.
+        k: Number of groups.
+        seed: Seed of k-means.
+
+    Returns:
+        One row per group, largest first, one column per planted pattern and ``none`` for the meters without a routine,
+        holding meter counts.
+    """
+    labels = np.asarray(make("clusterer", "kmeans", n_clusters=k, random_state=seed).fit_predict(people.shapes))
+    names = np.array([PATTERNS[t] if t >= 0 else "none" for t in people.truth])
+    table = pd.crosstab(labels, names).reindex(columns=[*PATTERNS, "none"], fill_value=0)
+    table = table.loc[table.sum(axis=1).sort_values(ascending=False, kind="stable").index]
+    table.index = pd.RangeIndex(1, len(table) + 1, name="group")
+    table.columns.name = None
+    return table

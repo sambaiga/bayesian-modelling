@@ -98,3 +98,25 @@ def test_scores_keep_every_candidate_and_mark_the_choice_with_and_without_a_mini
     assert frame["k"].tolist() == [2, 3, 4]
     assert frame["admissible"].tolist() == [True, True, False]
     assert frame.loc[frame["top"], "k"].tolist() == [4] and frame.loc[frame["chosen"], "k"].tolist() == [3]
+
+
+def test_stored_computes_once_and_then_reads_the_file(tmp_path):
+    calls = []
+
+    def compute():
+        calls.append(1)
+        return pd.DataFrame({"k": [2, 3], "score": [0.5, 0.25]})
+
+    path = tmp_path / "cache" / "table.csv"
+    first = choice.stored(path, compute)
+    second = choice.stored(path, compute)
+    assert len(calls) == 1
+    pd.testing.assert_frame_equal(first, second)
+    assert first["score"].tolist() == [0.5, 0.25]
+
+
+def test_composition_counts_every_meter_once_and_isolates_the_irregular_meters_at_five():
+    people = choice.population(3)
+    table = choice.composition(people, 5)
+    assert table.to_numpy().sum() == len(people.shapes)
+    assert table.iloc[-1].to_dict() == {"evening": 0, "morning": 0, "daytime": 0, "night": 0, "none": 4}
