@@ -143,7 +143,7 @@ def recovery(results: pd.DataFrame, planted: int = PLANTED) -> pd.DataFrame:
     counts = hits.groupby(["rule", "noise", "minimum"])["hit"].sum().unstack("minimum")
     table = pd.DataFrame(
         {
-            "none": counts[0],
+            "none": counts[0] if 0 in counts.columns else np.nan,
             "minimum": counts[largest] if largest else np.nan,
             "populations": hits.groupby(["rule", "noise"])["seed"].nunique(),
         }

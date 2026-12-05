@@ -294,7 +294,9 @@ def rank_against_chance(frame: pd.DataFrame):  # noqa: ANN201
     """
     ranked = int(frame.loc[frame["rank"], "k"].iloc[0])
     largest = frame.loc[frame["largest"]].iloc[0]
-    top = float(frame["excess"].max())
+    # A negative excess is the failure this check exists to show, so the axis always reaches below zero to hold it.
+    top = max(float(frame["excess"].max()), 0.1)
+    bottom = min(float(frame["excess"].min()) - 0.05, 0.0)
     notes = pd.DataFrame(
         {
             "x": [ranked + 0.06, float(largest["k"]) + 0.12],
@@ -311,7 +313,7 @@ def rank_against_chance(frame: pd.DataFrame):  # noqa: ANN201
         + label(notes.iloc[[0]], SLATE, size=4.8)
         + label(notes.iloc[[1]], INK, size=4.8)
         + scale_x_continuous(breaks=list(frame["k"]))
-        + scale_y_continuous(limits=[0.0, 1.3 * top])
+        + scale_y_continuous(limits=[bottom, 1.3 * top])
         + labs(x="Number of groups, K", y="Excess over chance")
         + site_theme()
         + canvas(440, 300)

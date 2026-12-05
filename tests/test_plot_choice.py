@@ -102,3 +102,18 @@ def test_rank_against_chance_names_both_choices():
     )
     text = spec(figures.rank_against_chance(frame))
     assert "Rank's choice, K = 2" in text and "Largest excess, K = 3" in text
+
+
+def test_rank_against_chance_keeps_a_negative_excess_on_the_axis():
+    frame = pd.DataFrame(
+        {
+            "k": [2, 3, 4],
+            "excess": [-0.2, -0.1, -0.3],
+            "score": [3.0, 2.0, 1.0],
+            "rank": [True, False, False],
+            "largest": [False, True, False],
+        }
+    )
+    plot = figures.rank_against_chance(frame).as_dict()
+    limits = next(s["limits"] for s in plot["scales"] if s["aesthetic"] == "y" and "limits" in s)
+    assert limits[0] <= -0.3 < 0.0 < limits[1]
