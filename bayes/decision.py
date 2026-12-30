@@ -107,7 +107,7 @@ def value_frame(windows: pd.DataFrame, ratios: np.ndarray, threshold: float) -> 
         Rows with ``strategy``, ``cycles_seen``, ``ratio``, ``expense`` and ``value``.
     """
     parts = []
-    for (strategy, seen), rows in windows.groupby(["strategy", "cycles_seen"], sort=False):
+    for (strategy, seen), rows in windows.groupby(["strategy", "cycles_seen"], sort=False):  # ty: ignore[not-iterable]
         curve = value_curve(rows["p_below"].to_numpy(), (rows["soh"] < threshold).to_numpy(), ratios)
         parts.append(curve.assign(strategy=strategy, cycles_seen=seen))
     return pd.concat(parts, ignore_index=True)

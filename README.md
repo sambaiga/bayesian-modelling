@@ -1,4 +1,38 @@
-## Setting Up the Project (Basic)
+# bayesian-modelling
+
+Bayesian modelling with [PyMC](https://www.pymc.io) 6 and [ArviZ](https://python.arviz.org) 1: a sampling workflow with
+checks, hierarchical models with partial pooling, survival and censoring, scores of probabilistic forecasts, and the
+studies of the posts (battery end of life, agriculture and climate). The package is `bayes`.
+
+## Install
+
+```bash
+uv sync                          # the locked environment, with the development tools
+uv sync --extra plot             # add the figures of the posts (lets-plot, great-tables, matplotlib)
+uv sync --all-extras             # add the data loaders, the posts and the notebooks as well
+make hooks                       # git hooks, run by prek; settings in config/
+make check                       # ruff, ty, deptry, docstrings and the tests
+```
+
+The core imports PyMC, ArviZ, NumPy, pandas, SciPy, xarray and scikit-learn. Everything that draws a figure needs
+the `plot` extra. The model code runs with the PyMC sampler and with nutpie or NumPyro when they are installed.
+
+## Layout
+
+- `bayes/`: the library, at the repository root. One module per focus, said in its docstring.
+- `tests/`: one test file per module.
+- `config/`: the hook settings and the baselines of the checks (`docstring-baseline.txt` lists the files that predate
+  the docstring standard; a file leaves the list when it passes, none is added).
+- `notebook/`: the notebooks of the posts, stripped of outputs on commit.
+- `.claude/CLAUDE.md`: the working rules.
+
+Branches start with `feature/`, `fix/`, `docs/` or `release/`; commits follow Conventional Commits; `main` takes
+pull requests only.
+
+<details>
+<summary>First-time setup in detail</summary>
+
+### Setting up the project
 
 Follow these steps to quickly install all dependencies and set up the working environment.
 
@@ -18,7 +52,7 @@ Follow these steps to quickly install all dependencies and set up the working en
 
   ```bash
     # Create the environment in .venv
-    uv venv --python 3.11
+    uv venv --python 3.12
   ```
 
   ```bash
@@ -47,18 +81,13 @@ This command reads the ``pyproject.toml`` file and installs all required package
         uv pip install -e .
     ```
 
-6. **Initialize pre-commit hooks**
-This sets up hooks that automatically format and lint your code before each commit. Since pre-commit is now installed in your environment, we run it via `uv run`.
+6. **Initialize the git hooks**
+This sets up hooks that check the commit message and format and lint the code before each commit; prek runs the
+file `config/pre-commit.yaml`.
 
     ```bash
-    uv run pre-commit install
+    make hooks
     ```
-
-  then
-
-  ```bash
-    uv run pre-commit autoupdate
-  ```
 
 7. **Enable nbdime** for improved Jupyter Notebook version diffs
 

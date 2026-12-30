@@ -1,16 +1,25 @@
+"""Matplotlib style of the posts: sizes, fonts and a context manager to apply them temporarily."""
+
 import contextlib
-import logging
 from typing import Any, Literal
 
-import arviz as az
 from cycler import cycler
 import matplotlib as mpl
+import matplotlib.style
 from matplotlib_inline.backend_inline import set_matplotlib_formats
 
 from bayes.utils.logging import log as logger
 
 
 def golden_height(width):
+    """Height of a figure of the given width, in the golden ratio.
+
+    Args:
+        width: Width of the figure.
+
+    Returns:
+        The height, 0.618 of the width.
+    """
     return width * 0.618
 
 
@@ -130,13 +139,21 @@ def configure_matlib_style(
         set_matplotlib_formats("svg", "pdf", "png")
 
     except (ImportError, OSError) as e:
-        logger.info(f"Style configuration warning: {str(e)}")
+        logger.info(f"Style configuration warning: {e!s}")
         mpl.rcParams.update(plot_config)
 
 
 # Context manager version for temporary styling
 @contextlib.contextmanager
 def plotting_context(**kwargs):
+    """Apply the matplotlib style of the posts inside a ``with`` block and restore the previous settings after it.
+
+    Args:
+        **kwargs: Options of :func:`configure_matlib_style`.
+
+    Yields:
+        None, while the style is applied.
+    """
     original_rc = mpl.rcParams.copy()
     configure_matlib_style(**kwargs)
     try:

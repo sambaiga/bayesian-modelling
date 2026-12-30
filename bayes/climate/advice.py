@@ -15,7 +15,7 @@ from bayes.climate.onset import WINDOW_DAYS
 
 
 def planting_advice(
-    idata,  # noqa: ANN001
+    idata,
     regions: list[str],
     states: dict[str, float],
     false_start: float = decision.DEFAULT_FALSE_START,

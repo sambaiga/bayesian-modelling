@@ -61,7 +61,7 @@ def bands(draws: np.ndarray, alpha: float = ALPHA) -> tuple[np.ndarray, np.ndarr
 
 
 def predict_cells(
-    idata,  # noqa: ANN001
+    idata,
     strategy: str,
     rows: pd.DataFrame,
     scaler: StandardScaler,
@@ -121,7 +121,7 @@ def score(frame: pd.DataFrame, alpha: float = ALPHA) -> dict[str, float]:
         "coverage": float(interval_coverage(observed, frame["lower"].to_numpy(), frame["upper"].to_numpy())),
         "width": float(np.mean(frame["upper"] - frame["lower"])),
         "interval": interval_score(observed, frame["lower"].to_numpy(), frame["upper"].to_numpy(), alpha),
-        "n": int(len(frame)),
+        "n": len(frame),
     }
 
 

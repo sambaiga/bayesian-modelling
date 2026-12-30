@@ -15,7 +15,6 @@ from lets_plot import (
     geom_point,
     geom_ribbon,
     geom_segment,
-    geom_text,
     geom_vline,
     ggplot,
     labs,
@@ -34,7 +33,7 @@ from scipy import stats
 from scipy.special import expit
 
 from .hierarchy import label, spread, tint
-from .theme import BLUE, INK, ORANGE, SITE_FONT, SLATE, canvas, site_theme
+from .theme import BLUE, INK, ORANGE, SLATE, canvas, site_theme
 
 
 def _named(densities: dict[str, np.ndarray], grid: np.ndarray, subject: str) -> tuple[pd.DataFrame, pd.DataFrame]:
@@ -62,7 +61,7 @@ def _named(densities: dict[str, np.ndarray], grid: np.ndarray, subject: str) -> 
     return frame, marks
 
 
-def densities_figure(  # noqa: ANN201
+def densities_figure(
     densities: dict[str, np.ndarray],
     grid: np.ndarray,
     subject: str,
@@ -105,7 +104,7 @@ def densities_figure(  # noqa: ANN201
     )
 
 
-def beta_shapes(means: list[float], precision: float, grid: np.ndarray | None = None):  # noqa: ANN201
+def beta_shapes(means: list[float], precision: float, grid: np.ndarray | None = None):
     """Beta densities with different means and one precision, to show why the likelihood respects the unit interval.
 
     Args:
@@ -128,7 +127,7 @@ def beta_shapes(means: list[float], precision: float, grid: np.ndarray | None = 
     )
 
 
-def logit_link(span: float = 6.0):  # noqa: ANN201
+def logit_link(span: float = 6.0):
     """The inverse logit, which turns any linear predictor into a mean between zero and one.
 
     Args:
@@ -154,7 +153,7 @@ def logit_link(span: float = 6.0):  # noqa: ANN201
     )
 
 
-def curve_parts(alpha: float, amplitude: float, rate: float, ceiling: float = 1.1, span: float = 1.4):  # noqa: ANN201
+def curve_parts(alpha: float, amplitude: float, rate: float, ceiling: float = 1.1, span: float = 1.4):
     """The mean curve of the model and the saturating term that bends it, against cycle in thousands.
 
     Args:
@@ -192,7 +191,7 @@ def curve_parts(alpha: float, amplitude: float, rate: float, ceiling: float = 1.
     )
 
 
-def prior_posterior(grid: np.ndarray, prior: np.ndarray, draws: np.ndarray, xlabel: str):  # noqa: ANN201
+def prior_posterior(grid: np.ndarray, prior: np.ndarray, draws: np.ndarray, xlabel: str):
     """Exact prior density against the density of the posterior draws of one parameter, with the 90% interval shaded.
 
     Args:
@@ -250,7 +249,7 @@ def prior_posterior(grid: np.ndarray, prior: np.ndarray, draws: np.ndarray, xlab
     )
 
 
-def predictive_densities(observed: np.ndarray, prior: np.ndarray, posterior: np.ndarray):  # noqa: ANN201
+def predictive_densities(observed: np.ndarray, prior: np.ndarray, posterior: np.ndarray):
     """Density of the observed state of health with the prior and the posterior predictive densities.
 
     Args:
@@ -291,7 +290,7 @@ def predictive_densities(observed: np.ndarray, prior: np.ndarray, posterior: np.
     )
 
 
-def score_dumbbell(scores: pd.DataFrame, measure: str, title: str, reference: float | None = None):  # noqa: ANN201
+def score_dumbbell(scores: pd.DataFrame, measure: str, title: str, reference: float | None = None):
     """One score for each held-out cell with and without the diagnostics, joined by a line.
 
     Args:
@@ -330,7 +329,7 @@ def score_dumbbell(scores: pd.DataFrame, measure: str, title: str, reference: fl
     )
 
 
-def accuracy_coverage(scores: pd.DataFrame, nominal: float = 0.9, tolerance: float = 0.1):  # noqa: ANN201
+def accuracy_coverage(scores: pd.DataFrame, nominal: float = 0.9, tolerance: float = 0.1):
     """Error of the median against coverage of the interval for each held-out cell, to show that the two differ.
 
     Args:
@@ -371,7 +370,7 @@ def accuracy_coverage(scores: pd.DataFrame, nominal: float = 0.9, tolerance: flo
     )
 
 
-def feature_panel(frame: pd.DataFrame, column: str, name: str):  # noqa: ANN201
+def feature_panel(frame: pd.DataFrame, column: str, name: str):
     """One diagnostic of one cell against the cycle, with hollow points.
 
     Args:
@@ -391,7 +390,7 @@ def feature_panel(frame: pd.DataFrame, column: str, name: str):  # noqa: ANN201
     )
 
 
-def bands_per_cell(frame: pd.DataFrame, cell: str):  # noqa: ANN201
+def bands_per_cell(frame: pd.DataFrame, cell: str):
     """Median, 90% band and observed state of health of one held-out cell.
 
     Args:
@@ -421,7 +420,7 @@ def bands_per_cell(frame: pd.DataFrame, cell: str):  # noqa: ANN201
     )
 
 
-def autocorrelation_figure(table: pd.DataFrame):  # noqa: ANN201
+def autocorrelation_figure(table: pd.DataFrame):
     """Autocorrelation of the residuals of each cell at each lag, against the band expected for independent residuals.
 
     Args:
@@ -467,7 +466,7 @@ def autocorrelation_figure(table: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def pair_panel(x: np.ndarray, y: np.ndarray, xlabel: str, ylabel: str, points: int = 1500, seed: int = 0):  # noqa: ANN201
+def pair_panel(x: np.ndarray, y: np.ndarray, xlabel: str, ylabel: str, points: int = 1500, seed: int = 0):
     """Posterior draws of two parameters against each other, with their correlation printed.
 
     Args:
@@ -507,7 +506,7 @@ def pair_panel(x: np.ndarray, y: np.ndarray, xlabel: str, ylabel: str, points: i
     )
 
 
-def elpd_comparison(table: pd.DataFrame, subject: str):  # noqa: ANN201
+def elpd_comparison(table: pd.DataFrame, subject: str):
     """Expected log predictive density of each model, with the difference between them and its standard error.
 
     Args:
@@ -560,7 +559,7 @@ def elpd_comparison(table: pd.DataFrame, subject: str):  # noqa: ANN201
     )
 
 
-def crossing_probability(frame: pd.DataFrame, missed: list[str], threshold: float = 80.0):  # noqa: ANN201
+def crossing_probability(frame: pd.DataFrame, missed: list[str], threshold: float = 80.0):
     """Predicted probability of being below the threshold, against the cycles before and after the real crossing.
 
     Args:
@@ -601,7 +600,7 @@ def crossing_probability(frame: pd.DataFrame, missed: list[str], threshold: floa
     )
 
 
-def candidate_ranking(table: pd.DataFrame, chosen: list[str], names: dict[str, str]):  # noqa: ANN201
+def candidate_ranking(table: pd.DataFrame, chosen: list[str], names: dict[str, str]):
     """Every candidate diagnostic ranked by its association with the state of health, with the chosen ones marked.
 
     Args:
@@ -637,7 +636,7 @@ def candidate_ranking(table: pd.DataFrame, chosen: list[str], names: dict[str, s
     )
 
 
-def prior_panel(grid: np.ndarray, density: np.ndarray, xlabel: str, name: str, width: int = 330):  # noqa: ANN201
+def prior_panel(grid: np.ndarray, density: np.ndarray, xlabel: str, name: str, width: int = 330):
     """One prior as a curve, with its central 90% shaded and its name printed, for a quantity of a hierarchical model.
 
     Args:

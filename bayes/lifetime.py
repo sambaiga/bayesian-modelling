@@ -365,7 +365,7 @@ def decision_tiles_data(rows: list[dict]) -> tuple[pd.DataFrame, dict[tuple[str,
     labels = {
         ("median", prior): f"{r['median']:.1f} ({r['low']:.1f} to {r['high']:.1f})" for prior, r in frame.iterrows()
     }
-    return frame, labels
+    return frame, labels  # ty: ignore[invalid-explicit-return]
 
 
 def exact_rate_interval(failures: int, exposure: float, level: float = 0.9) -> tuple[float, float]:

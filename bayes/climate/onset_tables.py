@@ -197,7 +197,7 @@ def survival_priors() -> GT:
                 "Standardised offsets of the non-centred form.",
             ),
         ],
-        columns=["Parameter", "Prior", "Reason"],
+        columns=["Parameter", "Prior", "Reason"],  # ty: ignore[invalid-argument-type]
     )
     return themed_gt(GT(frame).cols_align("left"))
 
@@ -217,17 +217,17 @@ def refits(report: pd.DataFrame) -> GT:
             "season": report["season"].astype(str),
             "d1": [f"{int(value):,}" for value in report["divergences_first"]],
             "r1": [f"{value:.3f}" for value in report["r_hat_first"]],
-            "e1": [f"{int(round(value)):,}" for value in report["ess_first"]],
+            "e1": [f"{round(value):,}" for value in report["ess_first"]],
             "d2": [f"{int(value):,}" for value in report["divergences_refit"]],
             "r2": [f"{value:.3f}" for value in report["r_hat_refit"]],
-            "e2": [f"{int(round(value)):,}" for value in report["ess_refit"]],
+            "e2": [f"{round(value):,}" for value in report["ess_refit"]],
         }
     )
     labels = {"season": "Season held out", "d1": "Divergences", "r1": "R̂", "e1": "Bulk ESS"}
     labels.update({"d2": "Divergences", "r2": "R̂", "e2": "Bulk ESS"})
     gt = (
         GT(frame)
-        .cols_label(**labels)
+        .cols_label(**labels)  # ty: ignore[invalid-argument-type]
         .tab_spanner("First pass", columns=["d1", "r1", "e1"])
         .tab_spanner("After the refit", columns=["d2", "r2", "e2"])
         .cols_align("right", columns=["d1", "r1", "e1", "d2", "r2", "e2"])
@@ -309,7 +309,7 @@ def advice(guide: pd.DataFrame) -> GT:
     }
     gt = (
         GT(frame)
-        .cols_label(**labels)
+        .cols_label(**labels)  # ty: ignore[invalid-argument-type]
         .tab_spanner("Positive dipole", columns=["p_day", "p_band", "p_none"])
         .tab_spanner("Negative dipole", columns=["n_day", "n_band", "n_none"])
         .cols_align("right", columns=list(labels))

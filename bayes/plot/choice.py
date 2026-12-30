@@ -50,7 +50,7 @@ def _long(rows: np.ndarray, hours: np.ndarray, kind: str) -> pd.DataFrame:
     )
 
 
-def day_shapes(shapes: np.ndarray, truth: np.ndarray, names: tuple[str, ...]):  # noqa: ANN201
+def day_shapes(shapes: np.ndarray, truth: np.ndarray, names: tuple[str, ...]):
     """The mean day of every meter, the mean of each planted pattern, and the meters without a routine.
 
     Args:
@@ -99,7 +99,7 @@ def day_shapes(shapes: np.ndarray, truth: np.ndarray, names: tuple[str, ...]):  
     )
 
 
-def rule_choices(chosen: Mapping[str, int], planted: int):  # noqa: ANN201
+def rule_choices(chosen: Mapping[str, int], planted: int):
     """The number of groups that each rule chooses on one population, against the planted number.
 
     Args:
@@ -132,7 +132,7 @@ def rule_choices(chosen: Mapping[str, int], planted: int):  # noqa: ANN201
     )
 
 
-def borda_scores(frame: pd.DataFrame, minimum: int):  # noqa: ANN201
+def borda_scores(frame: pd.DataFrame, minimum: int):
     """The weighted Borda score of every candidate, with the candidates that a minimum group size removes.
 
     The choice without a minimum is orange when the minimum removes it, the choice with the minimum is blue, other
@@ -189,7 +189,7 @@ CHECKS = {
 }
 
 
-def excess_checks(calibrated: pd.DataFrame):  # noqa: ANN201
+def excess_checks(calibrated: pd.DataFrame):
     """The excess of each resampling check over structureless data of the same range, for each candidate.
 
     Args:
@@ -231,7 +231,7 @@ def excess_checks(calibrated: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def recovery_change(table: pd.DataFrame, noise: float, minimum: int):  # noqa: ANN201
+def recovery_change(table: pd.DataFrame, noise: float, minimum: int):
     """How many populations each rule recovers the planted number in, without and with a minimum group size.
 
     Args:
@@ -283,7 +283,7 @@ def recovery_change(table: pd.DataFrame, noise: float, minimum: int):  # noqa: A
     )
 
 
-def rank_against_chance(frame: pd.DataFrame):  # noqa: ANN201
+def rank_against_chance(frame: pd.DataFrame):
     """The excess over chance of each candidate, with the rank's choice and the candidate of largest excess.
 
     Args:

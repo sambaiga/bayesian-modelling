@@ -1,13 +1,12 @@
 import arviz as az
 import numpy as np
-import pandas as pd
 import pytest
 import xarray as xr
 
 from bayes import inference
 
 
-def fit(log_likelihood: np.ndarray):  # noqa: ANN201
+def fit(log_likelihood: np.ndarray):
     """A fit with a stored log likelihood, for the comparison tests."""
     generator = np.random.default_rng(0)
     return inference.make(

@@ -51,6 +51,7 @@ def by_cell(
     for name, part in frame.sort_values(order).groupby(cell, sort=True):
         acf = autocorrelation(part[value].to_numpy(), lags)
         rows.extend(
-            {"cell": name, "lag": lag, "acf": float(value_), "n": len(part)} for lag, value_ in enumerate(acf, 1)
+            {"cell": name, "lag": lag, "acf": float(value_), "n": len(part)}
+            for lag, value_ in enumerate(acf, 1)  # ty: ignore[invalid-argument-type]
         )
     return pd.DataFrame(rows)

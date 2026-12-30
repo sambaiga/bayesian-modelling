@@ -1,3 +1,5 @@
+"""Regression line with the interval of highest density of its posterior."""
+
 from __future__ import annotations
 
 from lets_plot import (
@@ -13,6 +15,7 @@ from lets_plot import (
     scale_fill_manual,
     scale_y_continuous,
 )
+from lets_plot.plot.core import PlotSpec
 import numpy as np
 import pandas as pd
 
@@ -35,7 +38,7 @@ def plot_hdi_regression(
     caption_text: str = "Bayesian Modelling| Anthony Faustine @ 2025",
     alpha: float = 0.05,
     steps: float | None = 0.4,
-) -> ggplot:
+) -> PlotSpec:
     """General-purpose regression plot with observed data, posterior mean, and HDI ribbon.
 
     This function visualizes a regression line (posterior predictive mean) together with

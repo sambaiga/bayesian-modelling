@@ -1,0 +1,17 @@
+bayes/censoring.py
+bayes/climate/association.py
+bayes/climate/onset_model.py
+bayes/climate/onset_tables.py
+bayes/decision.py
+bayes/plot/battery.py
+bayes/plot/choice.py
+bayes/plot/climate.py
+bayes/plot/concepts.py
+bayes/plot/covers.py
+bayes/plot/eol.py
+bayes/plot/icons.py
+bayes/plot/learning.py
+bayes/plot/onset_story.py
+bayes/plot/signals.py
+bayes/regression/beta_degradation.py
+bayes/utils/logging.py

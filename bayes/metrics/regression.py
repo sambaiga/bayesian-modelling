@@ -1,3 +1,5 @@
+"""A report of the point errors of a regression: bias, absolute, squared and relative errors."""
+
 import numpy as np
 import pandas as pd
 from sklearn import metrics
@@ -49,6 +51,6 @@ def regression_report(
         ("±5% MAE", within_5pct, "Predictions within ±5% of true SoH"),
     ]
 
-    df = pd.DataFrame(rows, columns=["Metric", "Value", "Description"])
+    df = pd.DataFrame(rows, columns=["Metric", "Value", "Description"])  # ty: ignore[invalid-argument-type]
     df["Value"] = df["Value"].round(digits)
     return df

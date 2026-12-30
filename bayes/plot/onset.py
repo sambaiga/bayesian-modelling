@@ -17,7 +17,6 @@ from lets_plot import (
     geom_line,
     geom_point,
     geom_rect,
-    geom_segment,
     geom_vline,
     ggplot,
     guide_legend,
@@ -42,7 +41,7 @@ from .hierarchy import label, tint
 from .theme import BLUE, GREY, INK, ORANGE, SLATE, canvas, columns, site_theme
 
 
-def onsets(table: pd.DataFrame):  # noqa: ANN201
+def onsets(table: pd.DataFrame):
     """The onset of every season of each region as one row of hollow points, with the mean and the seasons without one.
 
     Regions are ordered by the mean onset of their confirmed seasons, the latest at the bottom, where the seasons
@@ -104,7 +103,7 @@ def onsets(table: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def relation(points: pd.DataFrame, line: pd.DataFrame | None = None, mark: pd.DataFrame | None = None):  # noqa: ANN201
+def relation(points: pd.DataFrame, line: pd.DataFrame | None = None, mark: pd.DataFrame | None = None):
     """The onset day of each season against the dipole index, one panel for each region, with the fitted median onset.
 
     Args:
@@ -145,7 +144,7 @@ def relation(points: pd.DataFrame, line: pd.DataFrame | None = None, mark: pd.Da
     )
 
 
-def loss_curve(days: np.ndarray, curve: np.ndarray, best: dict[str, float]):  # noqa: ANN201
+def loss_curve(days: np.ndarray, curve: np.ndarray, best: dict[str, float]):
     """The expected loss of planting on each day, with the best day, the days nearly as good and the median onset.
 
     Args:
@@ -197,7 +196,7 @@ def loss_curve(days: np.ndarray, curve: np.ndarray, best: dict[str, float]):  # 
     )
 
 
-def densities(draws: dict[str, np.ndarray], reach: float = 150.0):  # noqa: ANN201
+def densities(draws: dict[str, np.ndarray], reach: float = 150.0):
     """The distribution of the onset day for two cases, with the day on which the window closes.
 
     The first case is the subject, in blue and solid, and the second a dashed slate comparison. The share of each case
@@ -256,7 +255,7 @@ def densities(draws: dict[str, np.ndarray], reach: float = 150.0):  # noqa: ANN2
     )
 
 
-def censoring_check(frame: pd.DataFrame):  # noqa: ANN201
+def censoring_check(frame: pd.DataFrame):
     """The simulated number of seasons without an onset in each region, with the number observed.
 
     One panel for each region on its own scales, because Dodoma has a wide range and Rukwa a narrow one. The bars are

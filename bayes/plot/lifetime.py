@@ -44,7 +44,7 @@ from .theme import BLUE, INK, ORANGE, SITE_FONT, SLATE, canvas, site_theme
 ORANGE_TEXT = "#B3471B"  # orange darkened to read as text
 
 
-def rates(grid: np.ndarray, prior: np.ndarray, likelihood: np.ndarray, posterior: np.ndarray):  # noqa: ANN201
+def rates(grid: np.ndarray, prior: np.ndarray, likelihood: np.ndarray, posterior: np.ndarray):
     """Prior, likelihood and posterior density of the failure rate on one grid.
 
     Args:
@@ -92,7 +92,7 @@ def rates(grid: np.ndarray, prior: np.ndarray, likelihood: np.ndarray, posterior
     )
 
 
-def prior_check(shares: np.ndarray, observed: int, source: str = "prior"):  # noqa: ANN201
+def prior_check(shares: np.ndarray, observed: int, source: str = "prior"):
     """Predictive share of each number of failures in a pilot, with the observed count highlighted.
 
     The same figure serves the prior predictive check (pilots simulated before the data) and the posterior predictive
@@ -129,7 +129,7 @@ def prior_check(shares: np.ndarray, observed: int, source: str = "prior"):  # no
     )
 
 
-def traces(draws: np.ndarray, ylabel: str = "Failure rate (per machine-year)"):  # noqa: ANN201
+def traces(draws: np.ndarray, ylabel: str = "Failure rate (per machine-year)"):
     """The draws of each chain against the iteration, with the marginal density of all draws at the right.
 
     Args:
@@ -157,7 +157,7 @@ def traces(draws: np.ndarray, ylabel: str = "Failure rate (per machine-year)"): 
     )
 
 
-def survival_curves(frame: pd.DataFrame, horizon: float, subject: str, band: pd.DataFrame | None = None):  # noqa: ANN201
+def survival_curves(frame: pd.DataFrame, horizon: float, subject: str, band: pd.DataFrame | None = None):
     """Probability that a machine survives each time, for each prior, with the contract period marked.
 
     Args:
@@ -206,7 +206,7 @@ def survival_curves(frame: pd.DataFrame, horizon: float, subject: str, band: pd.
     )
 
 
-def pilot_record(machines: int, days: int, failure_days: list[int]):  # noqa: ANN201
+def pilot_record(machines: int, days: int, failure_days: list[int]):
     """The pilot as a record of machines: each runs until the end of the pilot, except a failed machine, which stops.
 
     Args:
@@ -258,7 +258,7 @@ def pilot_record(machines: int, days: int, failure_days: list[int]):  # noqa: AN
     )
 
 
-def prior_densities(priors: dict[str, tuple[float, float]], subject: str, grid: np.ndarray):  # noqa: ANN201
+def prior_densities(priors: dict[str, tuple[float, float]], subject: str, grid: np.ndarray):
     """Exact Gamma densities of the failure rate under each prior, labelled with the weight of the prior.
 
     Args:
@@ -306,7 +306,7 @@ def prior_densities(priors: dict[str, tuple[float, float]], subject: str, grid: 
     )
 
 
-def life_intervals(curves: pd.DataFrame, intervals: pd.DataFrame, exact: tuple[float, float], subject: str):  # noqa: ANN201
+def life_intervals(curves: pd.DataFrame, intervals: pd.DataFrame, exact: tuple[float, float], subject: str):
     """Posterior of the mean life under each prior with its central interval shaded, above the exact interval.
 
     Each curve is the density of the mean life on a logarithmic axis, so that equal distances are equal ratios. The
@@ -391,7 +391,7 @@ def life_intervals(curves: pd.DataFrame, intervals: pd.DataFrame, exact: tuple[f
     )
 
 
-def rank_plot(table: pd.DataFrame):  # noqa: ANN201
+def rank_plot(table: pd.DataFrame):
     """Rank plot of the chains: the count of each chain in each rank bin against what uniform ranks would give.
 
     Args:
@@ -423,7 +423,7 @@ def rank_plot(table: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def sampler_agreement(draws: np.ndarray, shape: float, rate: float, bins: int = 40):  # noqa: ANN201
+def sampler_agreement(draws: np.ndarray, shape: float, rate: float, bins: int = 40):
     """Histogram of the sampler's draws of the failure rate against the exact Gamma posterior.
 
     Args:
@@ -461,7 +461,7 @@ def sampler_agreement(draws: np.ndarray, shape: float, rate: float, bins: int = 
     )
 
 
-def repair_dots(cost: np.ndarray, price: float):  # noqa: ANN201
+def repair_dots(cost: np.ndarray, price: float):
     """Quantile dotplot of the repair cost: each dot is an equally likely cost, orange where repairs exceed the price.
 
     Args:
@@ -528,7 +528,7 @@ def repair_dots(cost: np.ndarray, price: float):  # noqa: ANN201
     )
 
 
-def mean_life_ridges(  # noqa: ANN201
+def mean_life_ridges(
     curves: pd.DataFrame, subject: str, reference: float, reference_name: str, pays_off: dict[str, float]
 ):
     """Posterior density of the mean life under each prior, with the area below the break-even life shaded.
@@ -590,7 +590,7 @@ def mean_life_ridges(  # noqa: ANN201
     )
 
 
-def evidence_split(rows: pd.DataFrame, exposure: float):  # noqa: ANN201
+def evidence_split(rows: pd.DataFrame, exposure: float):
     """Who supplies the evidence: the prior or the pilot, as shares of the machine-years that each is worth.
 
     A Gamma prior with rate ``b`` is worth ``b`` machine-years and the pilot ``exposure`` machine-years, and the
@@ -643,7 +643,7 @@ def evidence_split(rows: pd.DataFrame, exposure: float):  # noqa: ANN201
     )
 
 
-def sensitivity_dots(rows: pd.DataFrame, threshold: float = 0.05):  # noqa: ANN201
+def sensitivity_dots(rows: pd.DataFrame, threshold: float = 0.05):
     """Power-scaling sensitivity of the posterior to each prior and to the likelihood, against the notable level.
 
     Args:
@@ -692,7 +692,7 @@ def sensitivity_dots(rows: pd.DataFrame, threshold: float = 0.05):  # noqa: ANN2
     )
 
 
-def updating_paths(paths: dict[str, pd.DataFrame], subject: str, failure_days: list[int]):  # noqa: ANN201
+def updating_paths(paths: dict[str, pd.DataFrame], subject: str, failure_days: list[int]):
     """Posterior mean and interval of the failure rate through the pilot, for each prior, on a logarithmic axis.
 
     Args:
@@ -748,7 +748,7 @@ def updating_paths(paths: dict[str, pd.DataFrame], subject: str, failure_days: l
     )
 
 
-def settling_band(frame: pd.DataFrame):  # noqa: ANN201
+def settling_band(frame: pd.DataFrame):
     """Probability that the contract pays off after extra months of pilot, with the spread over possible pilots.
 
     Args:
@@ -788,7 +788,7 @@ def settling_band(frame: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def settled_share(frame: pd.DataFrame, subject: str | None = None):  # noqa: ANN201
+def settled_share(frame: pd.DataFrame, subject: str | None = None):
     """Share of the pilots that might happen after which the decision is settled, against the extra months.
 
     Args:

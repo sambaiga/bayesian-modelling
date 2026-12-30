@@ -45,7 +45,7 @@ from .theme import BLUE, GREY, INK, ORANGE, SLATE, canvas, columns, site_theme
 ORANGE_TEXT = "#B3471B"  # orange darkened to read as text, as in the concept diagrams
 
 
-def coverage(table: pd.DataFrame):  # noqa: ANN201
+def coverage(table: pd.DataFrame):
     """Share of the days of each year that each gauge observed, as one strip of years for each gauge.
 
     Args:
@@ -68,7 +68,7 @@ def coverage(table: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def totals(frame: pd.DataFrame):  # noqa: ANN201
+def totals(frame: pd.DataFrame):
     """The seasonal totals of each region as one row of hollow points, with the mean marked and the variation written.
 
     Regions are ordered by their mean, the driest at the top, so that the spread of the drier regions reads first.
@@ -106,7 +106,7 @@ def totals(frame: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def drivers(table: pd.DataFrame):  # noqa: ANN201
+def drivers(table: pd.DataFrame):
     """The correlation of each region with the dipole and with El Niño, one row for each region.
 
     Args:
@@ -140,7 +140,7 @@ def drivers(table: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def slope_priors(  # noqa: ANN201
+def slope_priors(
     priors: dict[str, tuple[float, float]],
     observed: np.ndarray,
     limits: tuple[float, float] = (-1.6, 1.6),
@@ -199,7 +199,7 @@ def slope_priors(  # noqa: ANN201
     )
 
 
-def posterior(  # noqa: ANN201
+def posterior(
     draws: dict[str, np.ndarray],
     prior: tuple[float, float],
     interval: tuple[float, float] | None = None,
@@ -286,7 +286,7 @@ def posterior(  # noqa: ANN201
     )
 
 
-def fan(frame: pd.DataFrame, region: str):  # noqa: ANN201
+def fan(frame: pd.DataFrame, region: str):
     """Held-out forecasts of one region: the 90% band and median of the model, the band of climatology, the outcomes.
 
     Args:
@@ -330,7 +330,7 @@ def fan(frame: pd.DataFrame, region: str):  # noqa: ANN201
     )
 
 
-def relation(points: pd.DataFrame, line: pd.DataFrame):  # noqa: ANN201
+def relation(points: pd.DataFrame, line: pd.DataFrame):
     """The seasonal total against the dipole for each region, with the fitted line of the partially pooled model.
 
     Args:
@@ -353,7 +353,7 @@ def relation(points: pd.DataFrame, line: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def shrinkage(frame: pd.DataFrame, centre: float, xlabel: str = "Slope (standard deviations)"):  # noqa: ANN201
+def shrinkage(frame: pd.DataFrame, centre: float, xlabel: str = "Slope (standard deviations)"):
     """The slope of each region without pooling (hollow) and with partial pooling (filled), each with its 90% interval.
 
     Args:
@@ -385,7 +385,7 @@ def shrinkage(frame: pd.DataFrame, centre: float, xlabel: str = "Slope (standard
     )
 
 
-def skill(table: pd.DataFrame, reference: str, title: str):  # noqa: ANN201
+def skill(table: pd.DataFrame, reference: str, title: str):
     """The skill of each method against climatology, with a 90% interval over seasons.
 
     Args:
@@ -418,7 +418,7 @@ def skill(table: pd.DataFrame, reference: str, title: str):  # noqa: ANN201
     )
 
 
-def value(frame: pd.DataFrame, subject: str, band: pd.DataFrame | None = None):  # noqa: ANN201
+def value(frame: pd.DataFrame, subject: str, band: pd.DataFrame | None = None):
     """The relative economic value of each forecast against the cost-loss ratio, with a one-row key below the axis.
 
     Args:
@@ -463,12 +463,12 @@ def value(frame: pd.DataFrame, subject: str, band: pd.DataFrame | None = None): 
     )
 
 
-def scale_size_manual_for(subject: str, others: list[str]):  # noqa: ANN201
+def scale_size_manual_for(subject: str, others: list[str]):
     """Line weights that make the subject heavy and the others thin."""
     return scale_size_manual(values={subject: 1.6, **dict.fromkeys(others, 1.0)})
 
 
-def pit(histogram: pd.DataFrame, bins: int = 10):  # noqa: ANN201
+def pit(histogram: pd.DataFrame, bins: int = 10):
     """Histogram of the probability integral transform, with the share of a calibrated forecast as a dashed line.
 
     Args:
@@ -490,7 +490,7 @@ def pit(histogram: pd.DataFrame, bins: int = 10):  # noqa: ANN201
     )
 
 
-def reliability(points: pd.DataFrame, rate: float):  # noqa: ANN201
+def reliability(points: pd.DataFrame, rate: float):
     """Observed frequency against forecast probability in bins, with the diagonal and the base rate.
 
     Args:
@@ -519,7 +519,7 @@ def reliability(points: pd.DataFrame, rate: float):  # noqa: ANN201
     )
 
 
-def gain(frame: pd.DataFrame, threshold: float):  # noqa: ANN201
+def gain(frame: pd.DataFrame, threshold: float):
     """The gain in CRPS of the model over climatology in each season against the dipole index of that season.
 
     Args:

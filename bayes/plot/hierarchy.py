@@ -10,7 +10,6 @@ from lets_plot import (
     aes,
     element_blank,
     element_text,
-    facet_grid,
     facet_wrap,
     geom_density,
     geom_hline,
@@ -77,7 +76,7 @@ def palette(names: list[str]) -> dict[str, str]:
     return dict(zip(names, [BLUE, ORANGE, SLATE, GREY], strict=False))
 
 
-def label(frame: pd.DataFrame, colour: str = INK, hjust: float = 0.0, size: float = 5.2):  # noqa: ANN201
+def label(frame: pd.DataFrame, colour: str = INK, hjust: float = 0.0, size: float = 5.2):
     """Direct labels with a white halo, from a frame with columns ``x``, ``y`` and ``label``.
 
     Args:
@@ -137,7 +136,7 @@ def spread(values: list[float], gap: float) -> list[float]:
     return result.tolist()
 
 
-def curves(frame: pd.DataFrame, held_out: list[str], colours: dict[str, str], threshold: float = 80.0):  # noqa: ANN201
+def curves(frame: pd.DataFrame, held_out: list[str], colours: dict[str, str], threshold: float = 80.0):
     """State of health against cycle for every cell, with the held-out cells dashed.
 
     Args:
@@ -170,7 +169,7 @@ def curves(frame: pd.DataFrame, held_out: list[str], colours: dict[str, str], th
     )
 
 
-def prior(observed: np.ndarray, drawn: np.ndarray):  # noqa: ANN201
+def prior(observed: np.ndarray, drawn: np.ndarray):
     """Density of the observed state of health against the prior predictive density.
 
     Args:
@@ -209,9 +208,7 @@ def prior(observed: np.ndarray, drawn: np.ndarray):  # noqa: ANN201
     )
 
 
-def chemistry(  # noqa: ANN201
-    draws: pd.DataFrame, colours: dict[str, str], quantity: str, size: tuple[int, int] = (330, 240)
-):
+def chemistry(draws: pd.DataFrame, colours: dict[str, str], quantity: str, size: tuple[int, int] = (330, 240)):
     """Posterior density of one chemistry parameter, one curve for each chemistry.
 
     The overlap of the curves is what the reader needs: the further apart they lie, the more surely the chemistries
@@ -252,7 +249,7 @@ def chemistry(  # noqa: ANN201
     )
 
 
-def shrinkage(  # noqa: ANN201
+def shrinkage(
     estimates: pd.DataFrame,
     means: pd.DataFrame,
     colours: dict[str, str],
@@ -302,7 +299,7 @@ def shrinkage(  # noqa: ANN201
     )
 
 
-def bands(  # noqa: ANN201
+def bands(
     frame: pd.DataFrame,
     colours: dict[str, str],
     seen: int = 0,
@@ -406,7 +403,7 @@ def bands(  # noqa: ANN201
     )
 
 
-def priors(frame: pd.DataFrame, quantity: str, colours: dict[str, str]):  # noqa: ANN201
+def priors(frame: pd.DataFrame, quantity: str, colours: dict[str, str]):
     """The prior of a parameter and its posterior, as densities on one axis, to show what the data taught the model.
 
     Args:
@@ -442,7 +439,7 @@ def priors(frame: pd.DataFrame, quantity: str, colours: dict[str, str]):  # noqa
     )
 
 
-def sensitivity(draws: pd.DataFrame, chemistry: str, quantity: str = "Log rate (per 1,000 cycles)"):  # noqa: ANN201
+def sensitivity(draws: pd.DataFrame, chemistry: str, quantity: str = "Log rate (per 1,000 cycles)"):
     """The posterior of a chemistry parameter under several priors, as overlaid densities with a legend.
 
     The curves of one chemistry lie on top of one another when the prior does not decide the answer. The densities are
@@ -482,7 +479,7 @@ def sensitivity(draws: pd.DataFrame, chemistry: str, quantity: str = "Log rate (
     )
 
 
-def value(frame: pd.DataFrame, floor: float = -1.0, upto: float = 0.9):  # noqa: ANN201
+def value(frame: pd.DataFrame, floor: float = -1.0, upto: float = 0.9):
     """Relative economic value of each strategy against the cost-loss ratio, for one number of cycles seen.
 
     Args:
@@ -532,7 +529,7 @@ def value(frame: pd.DataFrame, floor: float = -1.0, upto: float = 0.9):  # noqa:
     )
 
 
-def loo(  # noqa: ANN201
+def loo(
     frame: pd.DataFrame,
     colours: dict[str, str],
     chemistry_of: dict[str, str],
@@ -593,7 +590,7 @@ def loo(  # noqa: ANN201
     )
 
 
-def heldout(frame: pd.DataFrame):  # noqa: ANN201
+def heldout(frame: pd.DataFrame):
     """Median and 90% interval against the observed state of health, one panel for each held-out cell.
 
     Args:
@@ -615,7 +612,7 @@ def heldout(frame: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def effects(table: pd.DataFrame):  # noqa: ANN201
+def effects(table: pd.DataFrame):
     """Posterior mean and 90% interval of the effect of each standardised diagnostic.
 
     Args:
