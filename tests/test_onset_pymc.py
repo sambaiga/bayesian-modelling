@@ -14,7 +14,7 @@ from tests.test_advice import record
 def fitted():
     data = om.prepare(record())
     with om.onset_model(data, "partial", om.PRIORS["Physical"], shared_season=False):
-        idata = pm.sample(draws=300, tune=300, chains=2, cores=1, random_seed=1, target_accept=0.95, progressbar=False)
+        idata = pm.sample(draws=300, tune=1000, chains=2, cores=1, random_seed=1, target_accept=0.99, progressbar=False)
         predictive = pm.sample_posterior_predictive(idata, var_names=["time"], random_seed=2, progressbar=False)
     return data, idata, predictive
 

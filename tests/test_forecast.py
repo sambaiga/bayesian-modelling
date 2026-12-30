@@ -85,7 +85,7 @@ def test_slope_model_has_the_pooling_structure_it_names_and_refuses_an_unknown_o
 def test_the_model_recovers_a_known_slope_and_predicts_inside_its_interval():
     frame = synthetic(seasons=40, slope=0.8)
     data = model.prepare(frame)
-    idata, divergences = model.sample(model.slope_model(data, "partial"), 1, 300, 300, 2)
+    idata, divergences = model.sample(model.slope_model(data, "partial"), 1, 500, 1000, 2, target_accept=0.99)
     slope = idata.posterior["slope"].mean(("chain", "draw")).to_numpy()
     assert divergences == 0 and slope.mean() == pytest.approx(
         0.8 * 80 / np.sqrt((0.8 * 80) ** 2 + (0.6 * 80) ** 2), abs=0.15
