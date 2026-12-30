@@ -16,7 +16,9 @@ import pymc as pm
 from scipy.special import expit
 from sklearn.preprocessing import StandardScaler
 
+from bayes import workflow
 from bayes.inference import dataset, pointwise_elpd
+from bayes.workflow import convergence as convergence
 
 POOLING = ("partial", "complete", "none")
 CEILING = 1.1  # state of health is divided by this, so that it stays inside the open unit interval
@@ -155,43 +157,9 @@ def sample(
     Returns:
         The inference data.
     """
-    if path.exists():
-        return az.from_netcdf(path)
-    with model:
-        idata = pm.sample(
-            draws=draws,
-            tune=tune,
-            chains=chains,
-            cores=min(chains, 2),
-            target_accept=target_accept,
-            random_seed=seed,
-            progressbar=False,
-        )
-        if log_likelihood:
-            idata = pm.compute_log_likelihood(idata, model=model, progressbar=False)
-    idata.to_netcdf(path)
-    return idata
-
-
-def convergence(idata: az.InferenceData) -> dict[str, float]:
-    """Divergences, the worst R-hat and the smallest effective sample sizes of a fit.
-
-    Args:
-        idata: Inference data of a fitted model.
-
-    Returns:
-        Divergences, maximum R-hat, minimum bulk and tail effective sample sizes and the smallest energy fraction of
-        missing information (E-BFMI) of the chains, where a value below about 0.3 signals a posterior whose tails the
-        sampler explores badly.
-    """
-    table = az.summary(idata, kind="diagnostics")
-    return {
-        "divergences": int(idata.sample_stats["diverging"].sum()),
-        "r_hat": float(table["r_hat"].max()),
-        "ess_bulk": float(table["ess_bulk"].min()),
-        "ess_tail": float(table["ess_tail"].min()),
-        "bfmi_min": float(az.bfmi(idata)["energy"].min()),
-    }
+    return workflow.fit(
+        model, seed, draws, tune, chains, target_accept=target_accept, path=path, log_likelihood=log_likelihood
+    )
 
 
 def cell_parameters(

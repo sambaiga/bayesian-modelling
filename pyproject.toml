@@ -43,6 +43,12 @@ data = [
 posts = [
     "pundamilia>=0.1.1",
 ]
+nutpie = [
+    "nutpie>=0.16.11",
+]
+numpyro = [
+    "numpyro>=0.23.0",
+]
 notebooks = [
     "altair>=5.5.0",
     "seaborn>=0.13.2",
@@ -180,7 +186,7 @@ great-tables = "great_tables"
 vl-convert-python = "vl_convert"
 
 [tool.deptry.per_rule_ignores]
-DEP002 = ["pytensor", "netcdf4", "h5py", "pyarrow", "ipykernel", "notebook", "ipywidgets", "altair", "seaborn", "scienceplots", "tqdm", "vl-convert-python"]  # runtime backends and the notebook extras
+DEP002 = ["pytensor", "nutpie", "numpyro", "netcdf4", "h5py", "pyarrow", "ipykernel", "notebook", "ipywidgets", "altair", "seaborn", "scienceplots", "tqdm", "vl-convert-python"]  # runtime backends, the optional samplers and the notebook extras
 DEP004 = ["interrogate", "pytest"]  # development tools
 
 [tool.bandit]

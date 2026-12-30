@@ -14,10 +14,9 @@ from typing import Any, NamedTuple
 
 import numpy as np
 import pandas as pd
-import pymc as pm
 
+from bayes import workflow
 from bayes.climate import onset_model as om
-from bayes.regression import hierarchical as hier
 
 FIT = {"draws": 1000, "tune": 1000, "chains": 4, "target_accept": 0.95}
 
@@ -74,17 +73,15 @@ def fit_fold(
     train, held_out = split(table, season)
     data = om.prepare(train, held_out)
     model = om.onset_model(data, "partial", om.PRIORS["Physical"], shared_season=True)
-    with model:
-        idata = pm.sample(
-            draws=settings["draws"],
-            tune=settings["tune"],
-            chains=settings["chains"],
-            cores=min(settings["chains"], 2),
-            target_accept=settings["target_accept"],
-            random_seed=seed,
-            progressbar=False,
-        )
-    report = hier.convergence(idata)
+    idata = workflow.fit(
+        model,
+        seed,
+        settings["draws"],
+        settings["tune"],
+        settings["chains"],
+        target_accept=settings["target_accept"],
+    )
+    report = workflow.convergence(idata)
     forecast = om.predictive(idata, data["test_region"], data["test_x"], np.random.default_rng(seed), forecast_draws)
     return forecast, {key: float(report[key]) for key in ("divergences", "r_hat", "ess_bulk")}
 

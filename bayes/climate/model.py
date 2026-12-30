@@ -14,6 +14,7 @@ import numpy as np
 import pandas as pd
 import pymc as pm
 
+from bayes import workflow
 from bayes.climate.indices import standardise
 from bayes.inference import dataset
 
@@ -140,16 +141,7 @@ def sample(
     Returns:
         The inference data and the number of divergent transitions.
     """
-    with model:
-        idata = pm.sample(
-            draws=draws,
-            tune=tune,
-            chains=chains,
-            cores=min(chains, 2),
-            target_accept=target_accept,
-            random_seed=seed,
-            progressbar=False,
-        )
+    idata = workflow.fit(model, seed, draws, tune, chains, target_accept=target_accept)
     return idata, int(dataset(idata, "sample_stats")["diverging"].sum())
 
 
