@@ -144,7 +144,8 @@ def cached_run(
         draws = {**stored[2], **new_draws} if stored else new_draws
         scores.to_csv(scores_path, index=False)
         fits.to_csv(fits_path, index=False)
-        np.savez_compressed(draws_path, **{f"{season}|{name}": values for (season, name), values in draws.items()})
+        arrays = {f"{season}|{name}": values for (season, name), values in draws.items()}
+        np.savez_compressed(draws_path, **arrays)  # ty: ignore[invalid-argument-type]
     elif stored is not None:
         scores, fits, draws = stored
     else:
