@@ -72,3 +72,14 @@ def test_the_older_entry_points_use_the_same_code_and_name():
     direct = workflow.fit(model, 4, target_accept=0.9, **SETTINGS)
     assert divergences == 0
     assert np.array_equal(idata.posterior["mean"].to_numpy(), direct.posterior["mean"].to_numpy())
+
+
+@pytest.mark.parametrize("sampler", ["nutpie", "numpyro"])
+def test_an_installed_alternative_sampler_gives_the_posterior_of_the_default_sampler(sampler):
+    if importlib.util.find_spec(sampler) is None:
+        pytest.skip(f"{sampler} is not installed")
+    model = normal_model()
+    default = workflow.fit(model, 1, draws=500, tune=500, chains=2)
+    other = workflow.fit(model, 1, draws=500, tune=500, chains=2, sampler=sampler)
+    assert other.posterior["mean"].mean().item() == pytest.approx(default.posterior["mean"].mean().item(), abs=0.2)
+    assert workflow.convergence(other)["divergences"] == 0
