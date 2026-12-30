@@ -1,23 +1,8 @@
 import numpy as np
 import pandas as pd
 import pytest
-from scipy import stats
 
 from bayes.climate import forecast, load, model
-
-
-def test_crps_matches_the_closed_form_of_a_normal_forecast():
-    generator = np.random.default_rng(0)
-    draws = generator.standard_normal((20000, 3))
-    observed = np.array([0.0, 1.0, -2.0])
-    exact = observed * (2 * stats.norm.cdf(observed) - 1) + 2 * stats.norm.pdf(observed) - 1 / np.sqrt(np.pi)
-    assert forecast.crps(draws, observed) == pytest.approx(exact, abs=0.02)
-
-
-def test_crps_is_zero_for_a_point_mass_on_the_outcome_and_grows_with_the_miss():
-    near = forecast.crps(np.full((50, 1), 1.0), np.array([1.0]))
-    far = forecast.crps(np.full((50, 1), 1.0), np.array([3.0]))
-    assert near[0] == pytest.approx(0.0, abs=1e-12) and far[0] == pytest.approx(2.0)
 
 
 def test_climatology_has_the_variance_of_the_student_predictive_distribution():
@@ -29,9 +14,7 @@ def test_climatology_has_the_variance_of_the_student_predictive_distribution():
         forecast.climatology(np.array([1, 10]), np.random.default_rng(0))
 
 
-def test_brier_and_skill_have_known_values_and_skill_refuses_a_zero_reference():
-    assert forecast.brier(np.array([0.5, 0.5]), np.array([1.0, 0.0])) == pytest.approx(0.25)
-    assert forecast.brier(np.array([1.0, 0.0]), np.array([1.0, 0.0])) == 0.0
+def test_skill_has_known_values_and_refuses_a_zero_reference():
     assert forecast.skill(0.8, 1.0) == pytest.approx(0.2) and forecast.skill(1.0, 1.0) == 0.0
     with pytest.raises(ValueError):
         forecast.skill(1.0, 0.0)
@@ -97,10 +80,16 @@ def test_the_model_recovers_a_known_slope_and_predicts_inside_its_interval():
 def test_leave_one_season_out_gives_one_forecast_for_every_season_region_and_method():
     frame = synthetic(seasons=8)
     methods = {"Climatology": None, "Partial": ("partial", model.PRIORS["Physical"])}
-    scores, fits = forecast.leave_one_season_out(frame, methods, 0, {"draws": 100, "tune": 100, "chains": 2})
+    scores, fits, draws = forecast.leave_one_season_out(frame, methods, 0, {"draws": 100, "tune": 100, "chains": 2})
     assert len(scores) == 8 * 3 * 2 and set(scores["method"]) == set(methods)
     assert scores["probability"].between(0, 1).all() and scores["event"].isin([0.0, 1.0]).all()
-    assert len(fits) == 8 and (scores["crps"] >= 0).all()
+    assert len(fits) == 8 and "crps" not in scores.columns
+    assert len(draws) == 8 * 2 and {name for _, name in draws} == set(methods)
+    assert all(values.ndim == 2 and values.shape[1] == 3 for values in draws.values())
+    for (season, name), values in draws.items():  # the draws are those that the rows summarise
+        rows = scores[(scores["season"] == season) & (scores["method"] == name)]
+        assert np.median(values, axis=0) == pytest.approx(rows["median"].to_numpy(), abs=1e-12)
+        assert (values <= rows["observed"].to_numpy()).mean(axis=0) == pytest.approx(rows["pit"].to_numpy(), abs=1e-12)
 
 
 def test_a_method_gives_the_same_forecasts_whatever_else_is_run_with_it():
@@ -111,7 +100,7 @@ def test_a_method_gives_the_same_forecasts_whatever_else_is_run_with_it():
         frame, {"Climatology": None, "Partial": ("partial", model.PRIORS["Weak"])}, 3, config
     )[0]
     both = both[both["method"] == "Climatology"].reset_index(drop=True)
-    assert both["crps"].to_numpy() == pytest.approx(only["crps"].to_numpy(), abs=1e-12)
+    assert both["median"].to_numpy() == pytest.approx(only["median"].to_numpy(), abs=1e-12)
 
 
 def test_the_interval_the_pit_and_the_probability_are_consistent_with_the_draws():
@@ -132,7 +121,9 @@ def test_a_stored_run_is_read_back_and_not_run_again(tmp_path):
     first = load.cached_run(tmp_path, frame, {"Climatology": None}, 1, config)
     assert (tmp_path / "scores.csv").exists()
     again = load.cached_run(tmp_path, frame.assign(total=0.0), {"Climatology": None}, 1, config)  # data ignored
-    assert again[0]["crps"].to_numpy() == pytest.approx(first[0]["crps"].to_numpy(), abs=1e-9)
+    assert again[0]["median"].to_numpy() == pytest.approx(first[0]["median"].to_numpy(), abs=1e-6)
+    assert set(again[2]) == set(first[2])
+    assert all(np.allclose(again[2][key], first[2][key], atol=1e-6) for key in first[2])  # the draws are read back
 
 
 def shared_synthetic(seasons: int = 30, seed: int = 0) -> pd.DataFrame:
@@ -194,8 +185,8 @@ def test_a_method_added_to_a_stored_run_leaves_the_others_unchanged(tmp_path):
     both = load.cached_run(tmp_path, frame, more, 3, config)
     assert set(both[0]["method"]) == set(more)
     kept = both[0][both[0]["method"] == "Partial"].reset_index(drop=True)
-    assert kept["crps"].to_numpy() == pytest.approx(
-        first[0][first[0]["method"] == "Partial"]["crps"].to_numpy(), abs=1e-12
+    assert kept["median"].to_numpy() == pytest.approx(
+        first[0][first[0]["method"] == "Partial"]["median"].to_numpy(), abs=1e-12
     )
     assert set(load.cached_run(tmp_path, frame, {"Climatology": None}, 3, config)[0]["method"]) == {"Climatology"}
 
