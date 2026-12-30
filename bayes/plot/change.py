@@ -58,7 +58,7 @@ def roles(frame: pd.DataFrame, subject: str | None) -> pd.Series:
     return pd.Series(role, index=frame.index)
 
 
-def change(  # noqa: ANN201
+def change(
     frame: pd.DataFrame,
     reference: str,
     order: list[str],

@@ -223,4 +223,5 @@ Thumbs.db
 *.jar
 
 # Claude Code settings and skills stay local
-.claude/
+.claude/*
+!.claude/CLAUDE.md

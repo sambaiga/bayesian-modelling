@@ -24,7 +24,7 @@ from bayes import baseline, censoring, degradation, survival
 from bayes.regression import hierarchical as hier
 
 
-def weibull_fit(  # noqa: ANN201
+def weibull_fit(
     table: pd.DataFrame,
     stop: float,
     cache: Path,
@@ -51,7 +51,7 @@ def weibull_fit(  # noqa: ANN201
     return hier.sample(model, cache / f"weibull-{int(stop)}{tag}.nc", seed=seed + int(stop), **config)
 
 
-def weibull_b10(idata, p: float = 0.1, scale: float = survival.CYCLE_SCALE) -> pd.DataFrame:  # noqa: ANN001
+def weibull_b10(idata, p: float = 0.1, scale: float = survival.CYCLE_SCALE) -> pd.DataFrame:
     """Posterior draws of the life that a share ``p`` of the cells of each chemistry fall short of.
 
     This is the life that a manufacturer quotes for a batch of the chemistry, the B10 life for ``p`` of 0.1, and not a
@@ -126,7 +126,7 @@ def observed_quantile(table: pd.DataFrame, p: float = 0.1) -> dict[str, float]:
     return {str(c): float(g["eol"].quantile(p)) for c, g in table.groupby("CellType", sort=False)}
 
 
-def path_fit(frame: pd.DataFrame, stop: float, cache: Path, config: dict, seed: int = 0):  # noqa: ANN201
+def path_fit(frame: pd.DataFrame, stop: float, cache: Path, config: dict, seed: int = 0):
     """The path model fitted to the measurements up to a stop, read from the cache when it is there.
 
     Args:

@@ -49,7 +49,7 @@ def _date(story: SeasonStory, day: int) -> str:
     return f"{stamp.day} {stamp:%b}"
 
 
-def season_rain(story: SeasonStory, record_day: float):  # noqa: ANN201
+def season_rain(story: SeasonStory, record_day: float):
     """The daily rain of one season with the first fall that triggered the search, the dry run and the onset.
 
     The three days of the trigger are orange, the seven dry days that made it a false start are a pale band, the
@@ -128,7 +128,7 @@ def season_rain(story: SeasonStory, record_day: float):  # noqa: ANN201
     )
 
 
-def false_start_share(counts: pd.DataFrame, highlight: str = "Dodoma"):  # noqa: ANN201
+def false_start_share(counts: pd.DataFrame, highlight: str = "Dodoma"):
     """The share of seasons in which the first heavy fall was a false start, for each region.
 
     Args:
@@ -165,7 +165,7 @@ def false_start_share(counts: pd.DataFrame, highlight: str = "Dodoma"):  # noqa:
     )
 
 
-def loss_by_ratio(days: np.ndarray, results: dict[float, dict], example: float = 30.0):  # noqa: ANN201
+def loss_by_ratio(days: np.ndarray, results: dict[float, dict], example: float = 30.0):
     """The expected loss of each planting day for several costs of a false start, with the best day of each.
 
     The example ratio is the blue subject; the others are slate, one solid and one dashed, and a legend below the
@@ -226,7 +226,7 @@ def loss_by_ratio(days: np.ndarray, results: dict[float, dict], example: float =
     )
 
 
-def region_ranges(summary: pd.DataFrame):  # noqa: ANN201
+def region_ranges(summary: pd.DataFrame):
     """The best planting day of each region with the days nearly as good and the median onset.
 
     Args:
@@ -267,7 +267,7 @@ def region_ranges(summary: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def slope_update(updates: pd.DataFrame, data: str, limits: tuple[float, float] = (-0.6, 0.3)):  # noqa: ANN201
+def slope_update(updates: pd.DataFrame, data: str, limits: tuple[float, float] = (-0.6, 0.3)):
     """The prior, the least squares slope and the posterior of the slope of the log onset day on the dipole.
 
     The physical prior is dashed blue and its posterior solid blue; the posterior of the weak prior is thin slate, and
@@ -333,7 +333,7 @@ def slope_update(updates: pd.DataFrame, data: str, limits: tuple[float, float] =
     )
 
 
-def rule_shift(comparison: pd.DataFrame, reference: str, other: str):  # noqa: ANN201
+def rule_shift(comparison: pd.DataFrame, reference: str, other: str):
     """The median onset of each region under two rules of the onset, joined by an arrow from one to the other.
 
     Args:

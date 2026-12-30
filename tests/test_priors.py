@@ -1,6 +1,4 @@
 import pandas as pd
-import pymc as pm
-import pytest
 
 from bayes import lifetime, priors
 from bayes.plot import tiles
@@ -18,7 +16,6 @@ def test_failure_rate_prior_table_gives_the_mean_life_and_the_weight():
 
 
 def test_the_complete_pooling_table_agrees_with_the_model_priors():
-    import numpy as np
     from sklearn.preprocessing import StandardScaler
 
     from bayes.regression import hierarchical as hier

@@ -1,8 +1,11 @@
+"""The lets-plot theme of the site, its colours and the canvas sizes for desktop and phone."""
+
 from contextlib import contextmanager
 import math
 from typing import Literal
 
-from lets_plot import element_blank, element_line, element_rect, element_text, ggsize, margin, theme
+from lets_plot import element_blank, element_line, element_rect, element_text, ggsize, theme
+from lets_plot.plot.core import FeatureSpec
 
 pro_colors_old = [
     "#0078D4",  # Bright blue (primary accent)
@@ -46,7 +49,7 @@ def modern_theme(
     line_width: float = 1.0,
     x_axis_angle: int = 0,
     legend_pos: Literal["top", "bottom", "left", "right"] = "top",
-) -> theme:
+) -> FeatureSpec:
     """Create a custom theme for Lets-Plot visualizations.
 
     Args:
@@ -148,7 +151,7 @@ BLUE, ORANGE, SLATE, INK, GREY = "#0369A1", "#E26029", "#64748B", "#1E293B", "#C
 SITE_FONT = "'Libre Franklin', 'Segoe UI', Roboto, Helvetica, Arial, sans-serif"
 
 
-def site_theme(font_size: float = 11) -> theme:
+def site_theme(font_size: float = 11) -> FeatureSpec:
     """Theme of the figures of the blog: thin dark axes on the left and bottom, no grid, no legend, Libre Franklin.
 
     Args:
@@ -178,7 +181,7 @@ _LAYOUT = {"phone": False}
 
 
 @contextmanager
-def phone_layout():  # noqa: ANN201
+def phone_layout():
     """Build figures for a phone inside the block: narrow, with the panels stacked.
 
     A figure is drawn twice, once for the page and once for a phone, and the page shows the one that fits. A narrow
@@ -204,7 +207,7 @@ def columns(desktop: int, phone: int = 1) -> int:
     return phone if _LAYOUT["phone"] else desktop
 
 
-def canvas(width: int, height: int, panels: int = 1, ncol: int = 1, phone_ncol: int = 1):  # noqa: ANN201
+def canvas(width: int, height: int, panels: int = 1, ncol: int = 1, phone_ncol: int = 1):
     """The size of a figure: as given, or narrow with the panels re-stacked inside :func:`phone_layout`.
 
     On a phone the canvas is ``PHONE_WIDTH`` wide and each panel keeps its aspect ratio, a little taller so that its

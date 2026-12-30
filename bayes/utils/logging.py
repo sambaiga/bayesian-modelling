@@ -1,5 +1,6 @@
+"""The logger of the package, written once so that every module reports the same way."""
+
 import logging
-from pathlib import Path
 import sys
 
 

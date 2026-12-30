@@ -159,7 +159,7 @@ def reliability(probability: np.ndarray, outcome: np.ndarray, bins: int = 5) -> 
         for b in range(bins)
         if (index == b).any()
     ]
-    return pd.DataFrame(rows, columns=["forecast", "observed", "count"])
+    return pd.DataFrame(rows, columns=["forecast", "observed", "count"])  # ty: ignore[invalid-argument-type]
 
 
 def interval_coverage(draws: np.ndarray, time: np.ndarray, event: np.ndarray, level: float = 0.9) -> float:
@@ -292,7 +292,7 @@ def climatology_outcomes(table: pd.DataFrame, frame: pd.DataFrame) -> list[np.nd
     outcomes = table.assign(onset=np.where(table["event"], table["time"], np.inf))
     by_region = dict(tuple(outcomes.groupby("region")))
     return [
-        by_region[row.region].loc[by_region[row.region]["season"] != row.season, "onset"].to_numpy(float)
+        by_region[row.region].loc[by_region[row.region]["season"] != row.season, "onset"].to_numpy(float)  # ty: ignore[missing-attribute]
         for row in frame.itertuples()
     ]
 

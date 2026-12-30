@@ -76,7 +76,7 @@ def long_frame(
     return pd.DataFrame(parts)
 
 
-def tiles(  # noqa: ANN201
+def tiles(
     long: pd.DataFrame, rows: list[str], ncol: int = 3, width: int = 900, height: int | None = None, phone_ncol: int = 1
 ):
     """Draw the tiles of a long frame, one panel for each group of columns.

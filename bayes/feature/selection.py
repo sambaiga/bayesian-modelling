@@ -1,3 +1,5 @@
+"""Ranking of input features by association, analysis of variance, mutual information, chi-squared and forests."""
+
 from __future__ import annotations
 
 from functools import reduce
@@ -115,8 +117,8 @@ def compute_anova_f(
     """
     if isinstance(features, str):
         features = [features]
-    inputs = data[features].values
-    y = data[target].values
+    inputs = data[features].to_numpy()
+    y = data[target].to_numpy()
 
     if task == "regression":
         f_scores, p_values = f_regression(inputs, y)
@@ -175,8 +177,8 @@ def compute_mutual_information(
     if isinstance(features, str):
         features = [features]
 
-    inputs = data[features].values.astype(np.float64)
-    target_vals = data[target].values
+    inputs = data[features].to_numpy().astype(np.float64)
+    target_vals = data[target].to_numpy()
     n_features = inputs.shape[1]
 
     mi_func = mutual_info_regression if task == "regression" else mutual_info_classif
@@ -233,8 +235,8 @@ def compute_chi2(
     """
     if isinstance(features, str):
         features = [features]
-    inputs = data[features].values
-    y = data[target].values
+    inputs = data[features].to_numpy()
+    y = data[target].to_numpy()
 
     if inputs.min() < 0:
         raise ValueError("Chi-square requires non-negative feature values.")
@@ -280,8 +282,8 @@ def compute_rf_importance(
     """
     if isinstance(features, str):
         features = [features]
-    inputs = data[features].values
-    y = data[target].values
+    inputs = data[features].to_numpy()
+    y = data[target].to_numpy()
 
     estimator = (
         RandomForestRegressor(n_estimators=n_estimators, random_state=random_state, n_jobs=n_jobs)
@@ -300,7 +302,7 @@ def compute_rf_importance(
     return result
 
 
-def select_top_features(
+def select_top_features(  # noqa: C901, PLR0912, PLR0915 - to be split into one function per scoring method
     data: pd.DataFrame,
     features: str | list[str],
     target: str,
@@ -366,7 +368,7 @@ def select_top_features(
         log.info(f"Removing {len(constant_features)} constant/near-constant features")
         features = [f for f in features if f not in constant_features]
 
-    inputs = data[features].values
+    inputs = data[features].to_numpy()
 
     scores_dfs: list[pd.DataFrame] = []
 

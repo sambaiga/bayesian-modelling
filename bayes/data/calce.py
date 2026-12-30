@@ -29,12 +29,14 @@ def load(path: Path, features: list[str], every: int = 8, url: str = FIGSHARE_UR
         state of health) and the features, sorted by cell and cycle.
 
     Raises:
-        ValueError: If ``every`` is less than one.
+        ValueError: If ``every`` is less than one, or the file is absent and ``url`` is not an https address.
     """
     if every < 1:
         raise ValueError("every must be at least one")
     if not path.exists():
-        urllib.request.urlretrieve(url, path)  # noqa: S310
+        if not url.startswith("https://"):
+            raise ValueError("the features are downloaded from an https address only")
+        urllib.request.urlretrieve(url, path)  # noqa: S310  # nosec B310 - https only, checked above
     raw = pd.read_parquet(path, columns=["cycle", "BatteryID", "CellType", "soh", *features])
     raw["cell"] = raw["BatteryID"].str.replace("CALCE_", "", regex=False)
     raw = raw.sort_values(["cell", "cycle"]).drop(columns="BatteryID")

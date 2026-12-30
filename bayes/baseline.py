@@ -129,7 +129,7 @@ def slope_ratio(frame: pd.DataFrame, table: pd.DataFrame, stop: float, window: i
             part = g[(g["cycle"] <= end) & (g["cycle"] > end - window)]
             slopes.append(float(np.polyfit(part["cycle"], 100.0 - part["soh"], 1)[0]))
         rows.append({"cell": cell, "early": slopes[0], "late": slopes[1], "ratio": slopes[1] / slopes[0]})
-    return pd.DataFrame(rows, columns=["cell", "early", "late", "ratio"])
+    return pd.DataFrame(rows, columns=["cell", "early", "late", "ratio"])  # ty: ignore[invalid-argument-type]
 
 
 def fitted_lines(

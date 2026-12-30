@@ -98,7 +98,7 @@ def first_onset(
         raise ValueError(f"the array needs at least {needed} days, got {rain.size}")
     triggered = _triggered(rain, trigger_mm, trigger_days, wet_days, wet_mm)
     dry = (rain < dry_mm).astype(int)  # NaN < 5 is False, so an unobserved day is not dry
-    dry_runs = np.lib.stride_tricks.sliding_window_view(dry, dry_run_days).all(axis=1).astype(int)
+    dry_runs = np.asarray(np.lib.stride_tricks.sliding_window_view(dry, dry_run_days).all(axis=1)).astype(int)
     starts = np.concatenate([[0], np.cumsum(dry_runs)])  # starts[k] counts the dry runs that begin before day k
     observed = np.flatnonzero(~np.isnan(rain))
     last_seen = int(observed[-1]) if observed.size else -1
@@ -465,7 +465,7 @@ def season_story(
         trigger_days = (first - 1, first, first + 1)  # elapsed days of the trigger: the day and the two before it
         position = first + LOOKBACK_DAYS
         dry = (rain < dry_mm).astype(int)
-        runs = np.lib.stride_tricks.sliding_window_view(dry, dry_run_days).all(axis=1)
+        runs = np.asarray(np.lib.stride_tricks.sliding_window_view(dry, dry_run_days).all(axis=1))
         reach = position + lookahead_days - dry_run_days + 1
         starts = np.flatnonzero(runs[position + 1 : reach + 1]) + position + 1
         if starts.size:

@@ -22,9 +22,21 @@ import pandas as pd
 NOMINAL = 1.1  # Ah, the nominal capacity of the cells
 THRESHOLD = 0.8  # share of the nominal capacity that defines the end of life
 FILES = {  # file identifiers on https://data.matr.io/1/api/v1/file/<id>/download
-    1: ("2017-05-12_batchdata_updated_struct_errorcorrect.mat", "5c86c0b5fa2ede00015ddf66", 3025320241),
-    2: ("2017-06-30_batchdata_updated_struct_errorcorrect.mat", "5c86bf13fa2ede00015ddd82", 2007331155),
-    3: ("2018-04-12_batchdata_updated_struct_errorcorrect.mat", "5c86bd64fa2ede00015ddbb2", 3236690412),
+    1: (
+        "2017-05-12_batchdata_updated_struct_errorcorrect.mat",
+        "5c86c0b5fa2ede00015ddf66",  # pragma: allowlist secret
+        3025320241,
+    ),
+    2: (
+        "2017-06-30_batchdata_updated_struct_errorcorrect.mat",
+        "5c86bf13fa2ede00015ddd82",  # pragma: allowlist secret
+        2007331155,
+    ),
+    3: (
+        "2018-04-12_batchdata_updated_struct_errorcorrect.mat",
+        "5c86bd64fa2ede00015ddbb2",  # pragma: allowlist secret
+        3236690412,
+    ),
 }
 
 

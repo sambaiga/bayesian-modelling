@@ -10,7 +10,7 @@ from IPython.display import HTML, display
 from .theme import phone_layout
 
 
-def inline_svg(plot, kind: str = "") -> str:  # noqa: ANN001
+def inline_svg(plot, kind: str = "") -> str:
     """Render a Lets-Plot figure as an SVG that scales with the width of its container.
 
     Args:
@@ -34,7 +34,7 @@ def inline_svg(plot, kind: str = "") -> str:  # noqa: ANN001
     return f'<div class="letsplot{suffix}">{svg}</div>'
 
 
-def show(figure) -> None:  # noqa: ANN001
+def show(figure) -> None:
     """Display a Lets-Plot figure as inline SVG, with a narrow variant for phones when given a builder.
 
     A figure that is passed as a function is built twice, once for the page and once inside ``phone_layout``, and the
@@ -55,7 +55,7 @@ def show(figure) -> None:  # noqa: ANN001
     display(HTML(wide + narrow))
 
 
-def diagram_svg(figure, max_width: int = 560) -> str:  # noqa: ANN001
+def diagram_svg(figure, max_width: int = 560) -> str:
     """Render a matplotlib concept diagram as an SVG that scales with the width of its container.
 
     Args:

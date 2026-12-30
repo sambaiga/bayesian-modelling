@@ -13,7 +13,6 @@ from lets_plot import (
     geom_hline,
     geom_line,
     geom_point,
-    geom_rect,
     geom_ribbon,
     geom_segment,
     geom_vline,
@@ -33,7 +32,7 @@ from .hierarchy import label, tint
 from .theme import BLUE, ORANGE, SLATE, canvas, site_theme
 
 
-def skill_by_day(days: np.ndarray, skill: np.ndarray):  # noqa: ANN201
+def skill_by_day(days: np.ndarray, skill: np.ndarray):
     """Brier skill of the forecast against the climatology on each day of the window, with its best day marked.
 
     Args:
@@ -71,7 +70,7 @@ def skill_by_day(days: np.ndarray, skill: np.ndarray):  # noqa: ANN201
     )
 
 
-def pit_ecdf(grid: np.ndarray, difference: np.ndarray, lower: np.ndarray, upper: np.ndarray):  # noqa: ANN201
+def pit_ecdf(grid: np.ndarray, difference: np.ndarray, lower: np.ndarray, upper: np.ndarray):
     """The empirical distribution of the transform values minus the uniform one, inside the band that chance allows.
 
     A calibrated forecast gives a curve that stays inside the band at every point in 95% of samples. Where the curve is
@@ -103,7 +102,7 @@ def pit_ecdf(grid: np.ndarray, difference: np.ndarray, lower: np.ndarray, upper:
     )
 
 
-def reliability(table: pd.DataFrame):  # noqa: ANN201
+def reliability(table: pd.DataFrame):
     """Observed share against forecast probability for one event, with the diagonal of a reliable forecast.
 
     Args:
@@ -129,7 +128,7 @@ def reliability(table: pd.DataFrame):  # noqa: ANN201
     )
 
 
-def forecast_outcome(frame: pd.DataFrame):  # noqa: ANN201
+def forecast_outcome(frame: pd.DataFrame):
     """The forecast interval of every held-out season of one region against the onset that followed.
 
     Each season is a vertical segment at its dipole index from the 5% to the 95% quantile of its forecast, with the
@@ -182,7 +181,7 @@ def clear_runs(ratio: np.ndarray, clear: np.ndarray) -> list[tuple[float, float]
     return runs
 
 
-def value_curve(table: pd.DataFrame, marked: tuple[float, ...] = (10.0, 30.0, 60.0)):  # noqa: ANN201
+def value_curve(table: pd.DataFrame, marked: tuple[float, ...] = (10.0, 30.0, 60.0)):
     """Relative value of the forecast over the climatology across the cost ratio, with its interval as a ribbon.
 
     The curve shows how the worth of the forecast changes with the cost of a false start in days of delay. The ratios
@@ -233,7 +232,7 @@ def value_curve(table: pd.DataFrame, marked: tuple[float, ...] = (10.0, 30.0, 60
     )
 
 
-def value_by_region(table: pd.DataFrame):  # noqa: ANN201
+def value_by_region(table: pd.DataFrame):
     """Relative value of the forecast in each region, ordered, with a region worse than the climatology in orange.
 
     Args:
@@ -246,9 +245,9 @@ def value_by_region(table: pd.DataFrame):  # noqa: ANN201
     ordered["worse"] = ordered["value"] < 0.0
     notes = pd.DataFrame(
         {
-            "x": [row.value + (0.012 if row.value >= 0 else -0.012) for row in ordered.itertuples()],
+            "x": [row.value + (0.012 if row.value >= 0 else -0.012) for row in ordered.itertuples()],  # ty: ignore[missing-attribute]
             "y": ordered["region"],
-            "label": [f"{row.value:+.2f}" for row in ordered.itertuples()],
+            "label": [f"{row.value:+.2f}" for row in ordered.itertuples()],  # ty: ignore[missing-attribute]
         }
     )
     low, high = float(min(ordered["value"].min(), 0.0)), float(ordered["value"].max())

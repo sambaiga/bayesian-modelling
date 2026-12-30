@@ -40,7 +40,7 @@ from .theme import GREY, INK, SLATE, canvas, site_theme
 SUBJECT_WEIGHT, OTHER_WEIGHT = 1.6, 1.0  # line weights of the series style: the subject is heavy, the others thin
 
 
-def _series(plot, x: str, y: str, data: pd.DataFrame, colours: dict[str, str], linetypes: dict[str, str]):  # noqa: ANN001, ANN202
+def _series(plot, x: str, y: str, data: pd.DataFrame, colours: dict[str, str], linetypes: dict[str, str]):
     """Draw the lines of a figure in the style of the series, with a key in one row below the axis.
 
     The first series is the subject: heavy, solid and in blue. The others are thin, in slate or ink and told apart by
@@ -81,7 +81,7 @@ def _order(table: pd.DataFrame, colours: dict[str, str]) -> list[str]:
     return ordered["cell"].tolist()
 
 
-def stops(table: pd.DataFrame, stop: float, colours: dict[str, str]):  # noqa: ANN201
+def stops(table: pd.DataFrame, stop: float, colours: dict[str, str]):
     """The records of a test that stops at a cycle: crossings that were seen and cells that were still running.
 
     A filled point is a crossing that the test saw. A hollow point at the stop is a cell that was still in service, and
@@ -124,7 +124,7 @@ def stops(table: pd.DataFrame, stop: float, colours: dict[str, str]):  # noqa: A
     return plot
 
 
-def prior_lifetimes(prior: np.ndarray, observed: np.ndarray, colour: str):  # noqa: ANN201
+def prior_lifetimes(prior: np.ndarray, observed: np.ndarray, colour: str):
     """The lifetimes that the priors imply, against the end of life of the cells that were observed.
 
     Args:
@@ -160,7 +160,7 @@ def prior_lifetimes(prior: np.ndarray, observed: np.ndarray, colour: str):  # no
     )
 
 
-def survival_bands(bands: pd.DataFrame, table: pd.DataFrame, stop: float, colours: dict[str, str]):  # noqa: ANN201
+def survival_bands(bands: pd.DataFrame, table: pd.DataFrame, stop: float, colours: dict[str, str]):
     """Posterior survival curve of each chemistry, with the crossings that the test saw marked on the axis.
 
     Args:
@@ -198,7 +198,7 @@ def survival_bands(bands: pd.DataFrame, table: pd.DataFrame, stop: float, colour
     )
 
 
-def paths(  # noqa: ANN201
+def paths(
     curves: pd.DataFrame,
     observed: pd.DataFrame,
     table: pd.DataFrame,
@@ -256,9 +256,7 @@ def paths(  # noqa: ANN201
     )
 
 
-def intervals(  # noqa: ANN201
-    scores: pd.DataFrame, stop: float, colours: dict[str, str], upto: float = 2000.0, width: int = 440
-):
+def intervals(scores: pd.DataFrame, stop: float, colours: dict[str, str], upto: float = 2000.0, width: int = 440):
     """The 90% interval and median predicted for each running cell, against the end of life that it reached.
 
     A diamond is the observed end of life. An interval that runs past ``upto`` is cut there.
@@ -290,7 +288,7 @@ def intervals(  # noqa: ANN201
     )
 
 
-def accuracy(  # noqa: ANN201
+def accuracy(
     summary: pd.DataFrame,
     value: str,
     ylabel: str,
@@ -340,9 +338,7 @@ def accuracy(  # noqa: ANN201
     )
 
 
-def censoring_bias(  # noqa: ANN201
-    study: pd.DataFrame, methods: dict[str, str], names: dict[str, str], value: str = "median"
-):
+def censoring_bias(study: pd.DataFrame, methods: dict[str, str], names: dict[str, str], value: str = "median"):
     """Median estimate of the B10 life by each way of using the running cells, against the stop, and the true value.
 
     Args:
@@ -373,7 +369,7 @@ def censoring_bias(  # noqa: ANN201
     )
 
 
-def knee(slopes: pd.DataFrame, table: pd.DataFrame, colours: dict[str, str]):  # noqa: ANN201
+def knee(slopes: pd.DataFrame, table: pd.DataFrame, colours: dict[str, str]):
     """Slope of the loss in the 100 cycles before the end of life against its slope at the stop, one point per cell.
 
     A point above the diagonal is a cell that declined faster near its end of life than when the test stopped, which
@@ -407,7 +403,7 @@ def knee(slopes: pd.DataFrame, table: pd.DataFrame, colours: dict[str, str]):  #
     )
 
 
-def quote_by_stop(  # noqa: ANN201
+def quote_by_stop(
     rows: pd.DataFrame,
     chemistry: str,
     observed: float,
@@ -452,7 +448,7 @@ def quote_by_stop(  # noqa: ANN201
     )
 
 
-def skill_by_share(  # noqa: ANN201
+def skill_by_share(
     pooled: pd.DataFrame,
     bands: pd.DataFrame,
     labels: tuple[str, str],
@@ -512,7 +508,7 @@ def skill_by_share(  # noqa: ANN201
     )
 
 
-def extrapolation(  # noqa: ANN201
+def extrapolation(
     curve: pd.DataFrame, lines: pd.DataFrame, life: float, colour: str, loss: float = 20.0, upto: float = 2500.0
 ):
     """The loss of one cell with the straight line of each stop carried on to the end-of-life loss.

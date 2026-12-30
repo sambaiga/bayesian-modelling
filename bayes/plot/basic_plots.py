@@ -1,3 +1,5 @@
+"""Line and scatter plots in the site theme."""
+
 from __future__ import annotations
 
 from collections.abc import Sequence
@@ -14,6 +16,7 @@ from lets_plot import (
     layer_tooltips,
     scale_color_manual,
 )
+from lets_plot.plot.core import PlotSpec
 import numpy as np
 import pandas as pd
 
@@ -29,7 +32,7 @@ def line_plot(
     x_label: str | None,
     fig_size: tuple[int, int] = (300, 280),
     caption: str = "Bayes Modelling | Anthony Faustine @2025",
-) -> ggplot:
+) -> PlotSpec:
     """Plot a clean charge/discharge curve with modern styling.
 
     Args:
@@ -81,7 +84,7 @@ def scatter_plot(
     y_col: str = "Vc(Qc)_Mean",
     color_col: str = "failure_status",
     caption: str = "Bayes Modelling | Anthony Faustine @2025",
-) -> ggplot:
+) -> PlotSpec:
     """Create a faceted scatter plot with LOESS trend per battery.
 
     Visualizes the relationship between two variables across multiple batteries,

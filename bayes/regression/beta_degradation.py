@@ -1,3 +1,5 @@
+"""Beta regression of the state of health of a cell against its age, and its posterior predictions."""
+
 import arviz as az
 import numpy as np
 import pandas as pd
@@ -38,8 +40,8 @@ def beta_regression_model(
         x_scaled = scaler.transform(data[features])
 
     # 2. Prepare Targets (Y)
-    y = data[target].values.astype(np.float64)
-    cycles = data["cycle"].values.astype(np.float64)
+    y = data[target].to_numpy().astype(np.float64)
+    cycles = data["cycle"].to_numpy().astype(np.float64)
     n_features = len(features)
 
     # Transform y to (0,1) interval and clip to avoid boundaries (0 or 1)
@@ -121,7 +123,7 @@ def get_posterior_predictions(
         - hdi_high (97.5% HDI)
     """
     x_new = scaler.transform(data[features])
-    cycles_new = data["cycle"].values
+    cycles_new = data["cycle"].to_numpy()
     n_new = len(x_new)
     y_dummy_scaled = np.full(n_new, 0.5)
 
@@ -148,9 +150,9 @@ def get_posterior_predictions(
 
     # Extract predictions and compute 1-alpha% HDI
     y_pred_scaled = post_pred.predictions["y_obs"]
-    hdi_scaled = az.hdi(y_pred_scaled, hdi_prob=hdi_prob)["y_obs"].values
+    hdi_scaled = az.hdi(y_pred_scaled, prob=hdi_prob).transpose(..., "ci_bound").to_numpy()
 
-    pred_scaled = y_pred_scaled.stack(sample=("chain", "draw")).values
+    pred_scaled = y_pred_scaled.stack(sample=("chain", "draw")).to_numpy()
     pred = _rescale(pred_scaled.T, upper_bound, lower_bound)
 
     hdi = _rescale(hdi_scaled, upper_bound, lower_bound)

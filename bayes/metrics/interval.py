@@ -1,10 +1,12 @@
+"""Scores of prediction intervals: the Winkler and interval scores, coverage, its error and the mean width."""
+
 import numpy as np
 import pandas as pd
 from sklearn.utils.validation import check_consistent_length
 
 
 def winkler_score(
-    pred: np.array, true: np.array, lower: np.array, upper: np.array, alpha: float | None = None
+    pred: np.ndarray, true: np.ndarray, lower: np.ndarray, upper: np.ndarray, alpha: float | None = None
 ) -> float:
     r"""Calculate the median Winkler score to evaluate prediction interval coverage and width.
 
@@ -18,10 +20,10 @@ def winkler_score(
     Journal of the American Statistical Association, vol. 67, no. 337, pp. 187–191, 1972.
 
     Args:
-        pred (np.array): Predicted values.
-        true (np.array): True values.
-        lower (np.array): Lower bounds of the prediction intervals.
-        upper (np.array): Upper bounds of the prediction intervals.
+        pred (np.ndarray): Predicted values.
+        true (np.ndarray): True values.
+        lower (np.ndarray): Lower bounds of the prediction intervals.
+        upper (np.ndarray): Upper bounds of the prediction intervals.
         alpha (float, optional): Significance level for the intervals. Defaults to None.
 
     Returns:
@@ -81,7 +83,7 @@ def interval_score(true: np.ndarray, lower: np.ndarray, upper: np.ndarray, alpha
     return float(np.mean(upper - lower + penalty))
 
 
-def interval_coverage(true: np.array, lower: np.array, upper: np.array) -> float:
+def interval_coverage(true: np.ndarray, lower: np.ndarray, upper: np.ndarray) -> float:
     r"""Calculate the coverage proportion of prediction intervals.
 
     The coverage is:
@@ -92,9 +94,9 @@ def interval_coverage(true: np.array, lower: np.array, upper: np.array) -> float
       \( n \) is the number of observations.
 
     Args:
-        true (np.array): True values.
-        lower (np.array): Lower bounds of the prediction intervals.
-        upper (np.array): Upper bounds of the prediction intervals.
+        true (np.ndarray): True values.
+        lower (np.ndarray): Lower bounds of the prediction intervals.
+        upper (np.ndarray): Upper bounds of the prediction intervals.
 
     Returns:
         float: Proportion of true values within the intervals (0 to 1).
@@ -135,7 +137,7 @@ def ace(coverage: float, alpha: float) -> float:
     return coverage - (1 - alpha)
 
 
-def nmpi(lower: np.array, upper: np.array, scale: float) -> float:
+def nmpi(lower: np.ndarray, upper: np.ndarray, scale: float) -> float:
     r"""Calculate the Normalized Median Prediction Interval (NMPI).
 
     The NMPI is:
@@ -144,8 +146,8 @@ def nmpi(lower: np.array, upper: np.array, scale: float) -> float:
     $$
 
     Args:
-        lower (np.array): Lower bounds of the prediction intervals.
-        upper (np.array): Upper bounds of the prediction intervals.
+        lower (np.ndarray): Lower bounds of the prediction intervals.
+        upper (np.ndarray): Upper bounds of the prediction intervals.
         scale (float): Scaling factor for the NMPI.
 
     Returns:
@@ -201,7 +203,7 @@ def get_interval_metrics(
         ("NMPI", interval_width, "Normalized Mean Prediction Interval width\n(Avg width / nominal capacity)"),
     ]
 
-    df_metrics = pd.DataFrame(metrics, columns=["Metric", "Value", "Description"])
+    df_metrics = pd.DataFrame(metrics, columns=["Metric", "Value", "Description"])  # ty: ignore[invalid-argument-type]
     df_metrics["Value"] = df_metrics["Value"].round(digits)
 
     return df_metrics

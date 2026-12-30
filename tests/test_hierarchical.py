@@ -43,7 +43,7 @@ def scaler(frame: pd.DataFrame) -> StandardScaler:
     return StandardScaler().fit(frame[FEATURES])
 
 
-def posterior(**variables):  # noqa: ANN201
+def posterior(**variables):
     """Inference data with chain and draw dimensions, for the tests of the posterior summaries."""
     data = {}
     for name, (dims, values) in variables.items():

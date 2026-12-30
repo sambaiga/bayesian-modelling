@@ -98,7 +98,7 @@ def test_the_slope_update_frame_holds_one_row_for_each_set_of_regions_and_prior_
     frame = tables.slope_update_frame(
         season_table(), {"Physical": (-0.15, 0.15), "Weak": (0.0, 0.5)}, {"Both": None, "A": "A"}
     )
-    assert frame[["data", "prior"]].values.tolist() == [
+    assert frame[["data", "prior"]].to_numpy().tolist() == [
         ["Both", "Physical"],
         ["Both", "Weak"],
         ["A", "Physical"],

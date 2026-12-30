@@ -1,9 +1,10 @@
+"""Density plots of draws, with the interval of highest density."""
+
 from __future__ import annotations
 
 from typing import Literal
 
 from lets_plot import (
-    LetsPlot,
     aes,
     flavor_high_contrast_dark,
     flavor_solarized_light,
@@ -17,6 +18,7 @@ from lets_plot import (
     scale_color_manual,
     scale_fill_manual,
 )
+from lets_plot.plot.core import PlotSpec
 import pandas as pd
 
 from .theme import modern_theme, pro_colors
@@ -39,7 +41,7 @@ def plot_density(
     theme: Literal["dark", "light"] | None = "light",
     fig_size: tuple[int, int] = (300, 280),
     colours: list[str] | None = None,
-) -> ggplot:
+) -> PlotSpec:
     """Create an overlaid kernel density plot for multiple distributions from a long-format DataFrame.
 
     The function produces professional-looking density plots with filled areas, colored outlines,

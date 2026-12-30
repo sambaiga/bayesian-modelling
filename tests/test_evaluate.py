@@ -109,6 +109,12 @@ def test_load_keeps_every_nth_cycle_of_each_cell_and_scales_the_state_of_health(
         calce.load(source, FEATURES, every=0)
 
 
+def test_load_refuses_to_download_from_an_address_that_is_not_https(tmp_path):
+    with pytest.raises(ValueError, match="https"):
+        calce.load(tmp_path / "absent.parquet", FEATURES, url="file:///etc/hosts")
+    assert not (tmp_path / "absent.parquet").exists()
+
+
 def test_split_separates_the_held_out_cells_and_rejects_an_unknown_one(cells):
     train, held = calce.split(cells, ["X2"])
     assert "X2" not in set(train["cell"]) and set(held["cell"]) == {"X2"}

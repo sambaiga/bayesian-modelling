@@ -1,0 +1,112 @@
+# Runs under prek (a fast, drop-in Rust implementation: `uv run prek -c config/pre-commit.yaml ...`) or under
+# pre-commit (`uvx pre-commit -c config/pre-commit.yaml ...`); the file is the same. Install: `make hooks`.
+default_language_version:
+  python: python3.12
+
+exclude: ^(.idea/|__pycache__/|.pytest_cache/|.venv/)
+
+ci:
+  autoupdate_schedule: monthly
+
+repos:
+  - repo: local
+    hooks:
+      - id: commitizen
+        name: commitizen check
+        entry: uv run cz check
+        args: [--commit-msg-file]
+        require_serial: true
+        language: system
+        stages: [commit-msg]
+      - id: no-ai-trailer
+        name: no AI co-author or "generated with" trailer
+        description: The commit author is the user alone.
+        entry: '(?i)^(co-authored-by:.*(claude|anthropic|copilot|openai|chatgpt|gpt|gemini|cursor|codeium|aider)|.*generated (with|by) \[?(claude|copilot|chatgpt|gemini))'
+        language: pygrep
+        stages: [commit-msg]
+      - id: ty
+        name: ty type check
+        entry: uv run ty check
+        language: system
+        types: [python]
+        pass_filenames: false
+        stages: [pre-push]
+      - id: docstrings
+        name: docstrings (90% per file, Google sections)
+        entry: python scripts/check_docstrings.py --fail-under 90
+        language: python
+        additional_dependencies: [interrogate==1.7.0]
+        types: [python]
+        files: ^(bayes|scripts)/
+        # Files that predate the standard are listed in config/docstring-baseline.txt (17 on 30 December 2026):
+        # remove a file from the list when its docstrings pass, never add one.
+        exclude: '^(bayes/censoring\.py|bayes/climate/association\.py|bayes/climate/onset_model\.py|bayes/climate/onset_tables\.py|bayes/decision\.py|bayes/plot/battery\.py|bayes/plot/choice\.py|bayes/plot/climate\.py|bayes/plot/concepts\.py|bayes/plot/covers\.py|bayes/plot/eol\.py|bayes/plot/icons\.py|bayes/plot/learning\.py|bayes/plot/onset_story\.py|bayes/plot/signals\.py|bayes/regression/beta_degradation\.py|bayes/utils/logging\.py)$'
+        stages: [pre-push]
+      - id: deptry
+        name: deptry (unused and missing dependencies)
+        entry: uv run deptry .
+        language: system
+        pass_filenames: false
+        types: [python]
+        stages: [pre-push]
+
+  - repo: https://github.com/astral-sh/uv-pre-commit
+    rev: 0.11.10
+    hooks:
+      - id: uv-lock
+
+  - repo: https://github.com/pre-commit/pre-commit-hooks
+    rev: v6.0.0
+    hooks:
+      - id: check-added-large-files
+        args: [--maxkb=1024]
+      - id: no-commit-to-branch
+        args: [--branch, main]
+      - id: check-merge-conflict
+      - id: check-case-conflict
+      - id: check-toml
+      - id: check-yaml
+      - id: detect-private-key
+      - id: end-of-file-fixer
+        exclude: ^LICENSE|\.(html|svg)$
+      - id: trailing-whitespace
+        args: [--markdown-linebreak-ext=md]
+        exclude: \.(html|svg|ipynb)$
+
+  - repo: https://github.com/kynan/nbstripout
+    rev: 0.8.2
+    hooks:
+      - id: nbstripout
+        name: Strip notebook outputs on every commit
+        files: ^notebook/.*\.ipynb$
+        args:
+          - --drop-empty-cells
+          - --extra-keys=metadata.kernelspec metadata.execution metadata.widgets metadata.language_info
+
+  - repo: https://github.com/codespell-project/codespell
+    rev: v2.4.2
+    hooks:
+      - id: codespell
+
+  - repo: https://github.com/astral-sh/ruff-pre-commit
+    rev: v0.15.12
+    hooks:
+      - id: ruff
+        name: ruff-check
+        args: [--fix, --exit-non-zero-on-fix]
+      - id: ruff-format
+        name: ruff-format
+
+  - repo: https://github.com/Yelp/detect-secrets
+    rev: v1.5.0
+    hooks:
+      - id: detect-secrets
+        args: [--baseline, config/secrets.baseline]
+        exclude: uv\.lock|\.ipynb$
+
+  - repo: https://github.com/PyCQA/bandit
+    rev: 1.9.4
+    hooks:
+      - id: bandit
+        args: [--configfile, pyproject.toml]
+        exclude: ^tests/
