@@ -49,6 +49,9 @@ nutpie = [
 numpyro = [
     "numpyro>=0.23.0",
 ]
+statespace = [
+    "pymc-extras>=0.20.0",
+]
 notebooks = [
     "altair>=5.5.0",
     "seaborn>=0.13.2",
@@ -176,6 +179,7 @@ extend_exclude = ["notebook"]
 
 [tool.deptry.package_module_name_map]
 arviz-stats = "arviz_stats"
+pymc-extras = "pymc_extras"
 fonttools = "fontTools"
 ipython = "IPython"
 matplotlib-inline = "matplotlib_inline"
@@ -186,7 +190,7 @@ great-tables = "great_tables"
 vl-convert-python = "vl_convert"
 
 [tool.deptry.per_rule_ignores]
-DEP002 = ["pytensor", "nutpie", "numpyro", "netcdf4", "h5py", "pyarrow", "ipykernel", "notebook", "ipywidgets", "altair", "seaborn", "scienceplots", "tqdm", "vl-convert-python"]  # runtime backends, the optional samplers and the notebook extras
+DEP002 = ["pytensor", "nutpie", "numpyro", "pymc-extras", "netcdf4", "h5py", "pyarrow", "ipykernel", "notebook", "ipywidgets", "altair", "seaborn", "scienceplots", "tqdm", "vl-convert-python"]  # runtime backends, the optional samplers and the notebook extras
 DEP004 = ["interrogate", "pytest"]  # development tools
 
 [tool.bandit]

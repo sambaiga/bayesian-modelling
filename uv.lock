@@ -337,6 +337,9 @@ plot = [
 posts = [
     { name = "pundamilia" },
 ]
+statespace = [
+    { name = "pymc-extras" },
+]
 
 [package.dev-dependencies]
 dev = [
@@ -379,6 +382,7 @@ requires-dist = [
     { name = "pundamilia", marker = "extra == 'posts'", specifier = ">=0.1.1" },
     { name = "pyarrow", marker = "extra == 'data'", specifier = ">=17.0.0" },
     { name = "pymc", specifier = ">=6.5.1" },
+    { name = "pymc-extras", marker = "extra == 'statespace'", specifier = ">=0.20.0" },
     { name = "pytensor", specifier = ">=3.4.1" },
     { name = "requests", specifier = ">=2.32" },
     { name = "scienceplots", marker = "extra == 'notebooks'", specifier = ">=2.1.1" },
@@ -389,7 +393,7 @@ requires-dist = [
     { name = "vl-convert-python", marker = "extra == 'notebooks'", specifier = ">=1.8.0" },
     { name = "xarray", specifier = ">=2024.6" },
 ]
-provides-extras = ["plot", "data", "posts", "nutpie", "numpyro", "notebooks"]
+provides-extras = ["plot", "data", "posts", "nutpie", "numpyro", "statespace", "notebooks"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2732,6 +2736,23 @@ wheels = [
 ]
 
 [[package]]
+name = "preliz"
+version = "0.28.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "arviz-stats" },
+    { name = "matplotlib" },
+    { name = "numba" },
+    { name = "numpy" },
+    { name = "pytensor-distributions" },
+    { name = "scipy" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/b6/c7/e5d865cc78b7c692599f8f5c7b1d8429c9a2e1616e41d79655ddbf699066/preliz-0.28.0.tar.gz", hash = "sha256:cca19395c2d647613a85ada114c5e3cc63b801dedcb49654cf97de7694a9cc37", size = 460974, upload-time = "2026-09-07T06:49:50.19Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/1b/1e/28d8ed4d6babee6b368029c0a62ab923eb61468ca9b78d2b6189f551d2b4/preliz-0.28.0-py3-none-any.whl", hash = "sha256:c3bd9edec7b5b527255d1931ee6ee1c7d93cada2e2671fb2dc6a2fda146a41de", size = 527720, upload-time = "2026-09-07T06:49:48.806Z" },
+]
+
+[[package]]
 name = "prometheus-client"
 version = "0.23.1"
 source = { registry = "https://pypi.org/simple" }
@@ -2982,6 +3003,25 @@ wheels = [
 ]
 
 [[package]]
+name = "pymc-extras"
+version = "0.20.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "arviz" },
+    { name = "better-optimize" },
+    { name = "pandas" },
+    { name = "preliz" },
+    { name = "pydantic" },
+    { name = "pymc" },
+    { name = "pytensor" },
+    { name = "pytensor-ml" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/f5/26/21eb9e0b7d61c4645d5b4cd4c7d87329975551835df642a2f02c48e4e5eb/pymc_extras-0.20.0.tar.gz", hash = "sha256:9cb522b6a593fb0ce844c47ecc26da3f2e827930035f98d77927a2cd3af73358", size = 814430, upload-time = "2026-12-24T00:06:37.879Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/80/e3/8a389c11bae0f6a0a14434f0f78b707617acaee4e8acaf6c38e9c531f4ce/pymc_extras-0.20.0-py3-none-any.whl", hash = "sha256:f8d729bd269d2b8b044356c1800e7438e8cfd8216d98238122da9a2cab15a748", size = 430526, upload-time = "2026-12-24T00:06:36.096Z" },
+]
+
+[[package]]
 name = "pyparsing"
 version = "3.2.5"
 source = { registry = "https://pypi.org/simple" }
@@ -3037,6 +3077,32 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/c7/38/fe20381d3a2c888c4d00d7100dc2011407fc9966260daa926e0bddddc74a/pytensor-3.4.1-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:d7eaa3701f32df01a1eceb89cad1b298e9412721ca0fb69a61c46ee4035bf283", size = 2620409, upload-time = "2026-12-04T15:04:08.8Z" },
     { url = "https://files.pythonhosted.org/packages/8b/d3/d72fc0b9f1d78c037a6a1cda95cd8a9cd737592e6bc70842eb30e1c6472e/pytensor-3.4.1-cp315-cp315t-win_amd64.whl", hash = "sha256:bd842b0ec3101ef1cd9af4d794426d954bb57d30fb75fe9e0b3e78bc832e07ef", size = 2078792, upload-time = "2026-12-04T15:04:10.503Z" },
     { url = "https://files.pythonhosted.org/packages/77/6e/f2074c7cfa83ac3b61108bc3b1355803ded34403724f9f2d19e34242f004/pytensor-3.4.1-py2.py3-none-any.whl", hash = "sha256:dad2971aa561a9a4cd459507f56ed71342252b55ab6a1924b1791e5b35ecdfc4", size = 1756445, upload-time = "2026-12-04T15:04:12.488Z" },
+]
+
+[[package]]
+name = "pytensor-distributions"
+version = "0.3.3"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pytensor" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/ee/5d/e82c6407a2e76f579f0f2c98efdb25a7511d5b195f1b9ae5228b60c9f228/pytensor_distributions-0.3.3.tar.gz", hash = "sha256:14ff39aef4285c6c6a1cd5cfbe815bd68def3a99b2e643b60ebbc748f8cc591a", size = 45730, upload-time = "2026-10-06T15:49:57.941Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/c9/06/c0d7bf91f8e2391be8dd925514ab9a853c21b279a0cb5682eabe21d67295/pytensor_distributions-0.3.3-py3-none-any.whl", hash = "sha256:d67ab816314afba472c7b9abe928d64d34e90852aa3153bf015e5c1903b1cc8c", size = 73184, upload-time = "2026-10-06T15:49:56.618Z" },
+]
+
+[[package]]
+name = "pytensor-ml"
+version = "0.4.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "numpy" },
+    { name = "pytensor" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/0b/6b/8d8c5d83b0326ff287c0b647f1b02e0b1d155422c1392ca8b76cd25af07b/pytensor_ml-0.4.0.tar.gz", hash = "sha256:450ff0fb1f537e06687d83211685376cb80026cf4a54e387a0e5fa8b2753743b", size = 716347, upload-time = "2026-11-08T02:17:14.423Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/e2/5f/2a30c591f371781b5bd44fb664aea152cb142facae690edf7854f37d80ce/pytensor_ml-0.4.0-py3-none-any.whl", hash = "sha256:cc0662b6665aad2546928daf915a41147bfffe69c6d53b252c6ad119505ef748", size = 222142, upload-time = "2026-11-08T02:17:12.866Z" },
 ]
 
 [[package]]
