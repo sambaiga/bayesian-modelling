@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
+import numpy as np
 import pandas as pd
 import requests
 
@@ -107,14 +108,14 @@ def cached_run(
     methods: dict[str, tuple | None],
     seed: int = 0,
     config: dict | None = None,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[tuple[int, str], np.ndarray]]:
     """The output of :func:`leave_one_season_out`, with every method read from a folder when it was run before.
 
     A method that is in ``methods`` and not yet in the stored scores is run and added, keeping its place in the order,
     so that a new method does not change the forecasts of the others.
 
     Args:
-        folder: Folder that holds ``scores.csv`` and ``fits.csv``.
+        folder: Folder that holds ``scores.csv``, ``fits.csv`` and ``draws.npz``.
         frame: Rows with ``region``, ``season``, ``total`` and ``dmi``.
         methods: Name of each method mapped to ``(pooling, prior)`` or ``(pooling, prior, shared_season)``, or to
             ``None`` for climatology.
@@ -122,26 +123,49 @@ def cached_run(
         config: ``draws``, ``tune`` and ``chains`` of the sampler.
 
     Returns:
-        The scores and the fits, as in :func:`leave_one_season_out`, for the methods requested.
+        The scores, the fits and the predictive draws, as in :func:`leave_one_season_out`, for the methods requested.
 
     Raises:
         ValueError: If there are no methods and nothing is stored.
     """
-    scores_path, fits_path = folder / "scores.csv", folder / "fits.csv"
-    stored = (pd.read_csv(scores_path), pd.read_csv(fits_path)) if scores_path.exists() and fits_path.exists() else None
+    scores_path, fits_path, draws_path = folder / "scores.csv", folder / "fits.csv", folder / "draws.npz"
+    stored = (
+        (pd.read_csv(scores_path), pd.read_csv(fits_path), _read_draws(draws_path))
+        if scores_path.exists() and fits_path.exists() and draws_path.exists()
+        else None
+    )
     done = set(stored[0]["method"]) if stored else set()
     missing = tuple(name for name in methods if name not in done)
     if missing:
-        new_scores, new_fits = forecast.leave_one_season_out(frame, methods, seed, config, only=missing)
+        new_scores, new_fits, new_draws = forecast.leave_one_season_out(frame, methods, seed, config, only=missing)
         folder.mkdir(parents=True, exist_ok=True)
         scores = pd.concat([stored[0], new_scores], ignore_index=True) if stored else new_scores
         fits = pd.concat([stored[1], new_fits], ignore_index=True) if stored else new_fits
+        draws = {**stored[2], **new_draws} if stored else new_draws
         scores.to_csv(scores_path, index=False)
         fits.to_csv(fits_path, index=False)
+        arrays = {f"{season}|{name}": values for (season, name), values in draws.items()}
+        np.savez_compressed(draws_path, **arrays)  # ty: ignore[invalid-argument-type]
     elif stored is not None:
-        scores, fits = stored
+        scores, fits, draws = stored
     else:
         raise ValueError("no methods were given and nothing is stored")
-    return scores[scores["method"].isin(methods)].reset_index(drop=True), fits[
-        fits["method"].isin(methods)
-    ].reset_index(drop=True)
+    kept = {key: values for key, values in draws.items() if key[1] in methods}
+    return (
+        scores[scores["method"].isin(methods)].reset_index(drop=True),
+        fits[fits["method"].isin(methods)].reset_index(drop=True),
+        kept,
+    )
+
+
+def _read_draws(path: Path) -> dict[tuple[int, str], np.ndarray]:
+    """Read the predictive draws stored by :func:`cached_run`.
+
+    Args:
+        path: The ``draws.npz`` file, with one array for each ``"season|method"`` key.
+
+    Returns:
+        The arrays keyed by ``(season, method)``.
+    """
+    with np.load(path) as stored:
+        return {(int(key.split("|", 1)[0]), key.split("|", 1)[1]): stored[key] for key in stored.files}

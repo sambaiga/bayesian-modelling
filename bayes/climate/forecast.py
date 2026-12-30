@@ -1,9 +1,11 @@
 """Leave-one-season-out evaluation of the seasonal rainfall forecasts, and the climatology that they must beat.
 
 A whole season is held out at once, for every region, because the regions of one season share the same ocean and are
-not independent. Every transformation is fitted on the training seasons of the fold. The forecasts are scored with the
-continuous ranked probability score of the full predictive distribution and with the Brier score of the probability of
-a season in the lower tercile (Gneiting and Raftery, 2007), both as means over the held-out forecasts.
+not independent. Every transformation is fitted on the training seasons of the fold. The forecasts are returned as draws
+of the full predictive distribution, with the probability of a season in the lower tercile, so that the caller scores
+them with the continuous ranked probability score and the Brier score (Gneiting and Raftery, 2007); the library holds no
+scoring rule, because the forecasting library provides them. The recipe for the score of each forecast is in
+:func:`leave_one_season_out`.
 """
 
 from __future__ import annotations
@@ -12,24 +14,6 @@ import numpy as np
 import pandas as pd
 
 from bayes.climate import model as climate_model
-
-
-def crps(draws: np.ndarray, observed: np.ndarray) -> np.ndarray:
-    """Continuous ranked probability score of predictive draws, ``E|X - y| - E|X - X'| / 2``, one value per column.
-
-    Args:
-        draws: Array of shape ``(draws, forecasts)``.
-        observed: The outcome of each forecast.
-
-    Returns:
-        The score of each forecast; it is zero for a forecast that puts all its mass on the outcome.
-    """
-    draws = np.sort(np.asarray(draws, dtype=float), axis=0)
-    count = draws.shape[0]
-    first = np.abs(draws - np.asarray(observed, dtype=float)[None, :]).mean(axis=0)
-    weights = 2.0 * np.arange(1, count + 1) - count - 1.0  # the mean absolute difference from the sorted draws
-    second = (weights[:, None] * draws).sum(axis=0) / count**2
-    return first - second
 
 
 def climatology(counts: np.ndarray, generator: np.random.Generator, draws: int = 1000) -> np.ndarray:
@@ -53,19 +37,6 @@ def climatology(counts: np.ndarray, generator: np.random.Generator, draws: int =
     if np.any(counts < 2):
         raise ValueError("a climatology needs at least two training seasons")
     return generator.standard_t(counts - 1.0, size=(draws, counts.size)) * np.sqrt(1.0 + 1.0 / counts)
-
-
-def brier(probability: np.ndarray, event: np.ndarray) -> float:
-    """Mean squared difference between a probability and the 0 or 1 outcome.
-
-    Args:
-        probability: Forecast probability of the event.
-        event: Whether the event occurred.
-
-    Returns:
-        The Brier score, 0 for a perfect forecast and 1 for a confident wrong one.
-    """
-    return float(np.mean((np.asarray(probability, dtype=float) - np.asarray(event, dtype=float)) ** 2))
 
 
 def skill(score: float, reference: float) -> float:
@@ -92,8 +63,8 @@ def leave_one_season_out(
     seed: int = 0,
     config: dict | None = None,
     only: tuple[str, ...] | None = None,
-) -> tuple[pd.DataFrame, pd.DataFrame]:
-    """Forecast every season from the others with each method and score the forecasts.
+) -> tuple[pd.DataFrame, pd.DataFrame, dict[tuple[int, str], np.ndarray]]:
+    """Forecast every season from the others with each method, keeping the draws.
 
     Args:
         frame: Rows with ``region``, ``season``, ``total`` and ``dmi``, for the complete seasons.
@@ -105,14 +76,18 @@ def leave_one_season_out(
             gives the same forecasts whether it is run alone or with the rest.
 
     Returns:
-        One row for each season, region and method with ``crps``, ``probability`` (of the lower tercile), ``event``,
-        ``median``, the central 90% interval (``lower`` and ``upper``), the probability integral transform ``pit`` and
-        the standardised ``observed`` total, and one row for each fit with its ``divergences``. The stream of random
-        draws of a fold depends only on the seed, the season and the position of the method, so a method gives the same
-        forecasts whichever other methods are run with it.
+        Three values. First, one row for each season, region and method with ``probability`` (of the lower tercile),
+        ``event``, ``median``, the central 90% interval (``lower`` and ``upper``), the probability integral transform
+        ``pit`` and the standardised ``observed`` total. Second, one row for each fit with its ``divergences``. Third,
+        the predictive draws of each season and method, keyed by ``(season, method)``, as an array of shape
+        ``(draws, regions)`` in the row order of the first value. The stream of random draws of a fold depends only on
+        the seed, the season and the position of the method, so a method gives the same forecasts whichever other
+        methods are run with it. A score such as the continuous ranked probability score is computed from the draws by
+        the caller, and the column ``crps`` that :func:`bayes.climate.checks.skill_table` reads is added to the first
+        value in that way.
     """
     config = config or {"draws": 500, "tune": 500, "chains": 4}
-    rows, fits = [], []
+    rows, fits, kept = [], [], {}
     for season in sorted(frame["season"].unique()):
         train, test = frame[frame["season"] != season], frame[frame["season"] == season]
         data = climate_model.prepare(train, test)
@@ -130,13 +105,13 @@ def leave_one_season_out(
                 )
                 fits.append({"season": season, "method": name, "divergences": divergences})
                 draws = climate_model.predictive(idata, region, data["test_x"], generator)
+            kept[(int(season), name)] = draws
             rows.append(
                 pd.DataFrame(
                     {
                         "season": season,
                         "region": test["region"].to_numpy(),
                         "method": name,
-                        "crps": crps(draws, truth),
                         "probability": (draws < cutoff[region][None, :]).mean(axis=0),
                         "event": (truth < cutoff[region]).astype(float),
                         "median": np.median(draws, axis=0),
@@ -147,4 +122,5 @@ def leave_one_season_out(
                     }
                 )
             )
-    return pd.concat(rows, ignore_index=True), pd.DataFrame(fits).reindex(columns=["season", "method", "divergences"])
+    fitted = pd.DataFrame(fits).reindex(columns=["season", "method", "divergences"])
+    return pd.concat(rows, ignore_index=True), fitted, kept
