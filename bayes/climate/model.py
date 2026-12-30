@@ -124,7 +124,9 @@ def slope_model(
     return model
 
 
-def sample(model: pm.Model, seed: int, draws: int = 500, tune: int = 500, chains: int = 4) -> tuple:
+def sample(
+    model: pm.Model, seed: int, draws: int = 500, tune: int = 500, chains: int = 4, target_accept: float = 0.95
+) -> tuple:
     """Sample a model and report its divergences.
 
     Args:
@@ -133,6 +135,7 @@ def sample(model: pm.Model, seed: int, draws: int = 500, tune: int = 500, chains
         draws: Draws per chain.
         tune: Tuning draws per chain.
         chains: Number of chains.
+        target_accept: Target acceptance rate of the sampler; a higher value takes smaller steps.
 
     Returns:
         The inference data and the number of divergent transitions.
@@ -143,7 +146,7 @@ def sample(model: pm.Model, seed: int, draws: int = 500, tune: int = 500, chains
             tune=tune,
             chains=chains,
             cores=min(chains, 2),
-            target_accept=0.95,
+            target_accept=target_accept,
             random_seed=seed,
             progressbar=False,
         )
