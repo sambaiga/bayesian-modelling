@@ -35,3 +35,12 @@ def test_predictive_draws_of_plain_numpyro_samples_have_the_mean_of_the_model():
     draws = script.predictive_from_arrays(samples, periods=4, generator=generator)
     assert draws.shape == (1000, 3, 4)
     assert abs(draws.mean() - np.exp(1.0)) < 0.15
+
+
+def test_the_variational_backend_reports_a_score_and_an_interval_but_no_sampler_diagnostics():
+    generator = np.random.default_rng(4)
+    data, _ = script.counting.simulate_counts(5, 40, generator)
+    settings = {"seed": 1, "draws": 100, "tune": 100, "chains": 2, "target_accept": 0.9}
+    row = script.run_backend("advi", data[:-4], data[-4:], settings)
+    assert np.isnan(row["ess_per_second"]) and np.isnan(row["r_hat_max"])
+    assert row["crps"] > 0 and row["interval_width"] > 0 and 0.0 <= row["coverage_90"] <= 1.0
