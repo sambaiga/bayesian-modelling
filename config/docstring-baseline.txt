@@ -2,7 +2,6 @@ application/battery/censoring.py
 bayes/association.py
 application/agriculture/onset_model.py
 application/agriculture/onset_tables.py
-bayes/decision.py
 application/battery/plot/battery.py
 application/agriculture/plot/climate.py
 application/diagrams/concepts.py

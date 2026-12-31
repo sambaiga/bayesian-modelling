@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from twiga.core.metrics.decision import relative_economic_value_curve
 
 
 def by_season(scores: pd.DataFrame, column: str) -> pd.DataFrame:
@@ -241,6 +242,20 @@ def switched_forecasts(scores: pd.DataFrame, method: str, reference: str, strong
     return pd.concat([chosen, others], ignore_index=True).assign(method="Switched")
 
 
+def _value(probability: pd.Series, event: pd.Series, ratios: np.ndarray) -> np.ndarray:
+    """Relative economic value at each cost-loss ratio (twiga ``relative_economic_value_curve``).
+
+    Args:
+        probability: Forecast probability of the event for each observation.
+        event: Whether the event occurred.
+        ratios: Cost-loss ratios between 0 and 1.
+
+    Returns:
+        The value at each ratio.
+    """
+    return relative_economic_value_curve(probability.to_numpy(), event.to_numpy().astype(bool), ratios)[1]
+
+
 def value_frame(scores: pd.DataFrame, ratios: np.ndarray) -> pd.DataFrame:
     """Relative economic value of the probabilities of each method for a range of cost-loss ratios.
 
@@ -251,12 +266,8 @@ def value_frame(scores: pd.DataFrame, ratios: np.ndarray) -> pd.DataFrame:
     Returns:
         Rows with ``method``, ``ratio`` and ``value``.
     """
-    from bayes import decision
-
     parts = [
-        decision.value_curve(rows["probability"].to_numpy(), rows["event"].to_numpy().astype(bool), ratios).assign(
-            method=name
-        )
+        pd.DataFrame({"ratio": ratios, "value": _value(rows["probability"], rows["event"], ratios), "method": name})
         for name, rows in scores.groupby("method", sort=False)
     ]
     return pd.concat(parts, ignore_index=True)[["method", "ratio", "value"]]
@@ -277,18 +288,13 @@ def bootstrap_value(
     Returns:
         Rows with ``ratio``, ``median``, ``lower`` and ``upper``.
     """
-    from bayes import decision
-
     seasons_list = np.sort(forecasts["season"].unique())
     groups = dict(iter(forecasts.groupby("season")))  # a groupby has a keys attribute, so dict() alone fails
     picks = np.random.default_rng(seed).integers(0, len(seasons_list), size=(draws, len(seasons_list)))
     values = []
     for pick in picks:
         resampled = pd.concat([groups[seasons_list[k]] for k in pick])
-        curve = decision.value_curve(
-            resampled["probability"].to_numpy(), resampled["event"].to_numpy().astype(bool), ratios
-        )
-        values.append(curve["value"].to_numpy())
+        values.append(_value(resampled["probability"], resampled["event"], ratios))
     values = np.array(values)
     margin = 100 * (1.0 - level) / 2.0
     lower, median, upper = np.nanpercentile(values, [margin, 50, 100 - margin], axis=0)

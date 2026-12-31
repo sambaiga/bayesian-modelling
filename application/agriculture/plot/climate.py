@@ -81,7 +81,7 @@ def totals(frame: pd.DataFrame):
     """
     stats = frame.groupby("region")["total"].agg(["mean", "std", "max"])
     stats["cv"] = stats["std"] / stats["mean"]
-    order = list(stats.sort_values("mean").index)
+    order = list(stats["mean"].sort_values().index)
     marks = stats.reset_index().assign(row=lambda rows: rows["region"].map({name: i for i, name in enumerate(order)}))
     marks["label"] = [f"CV {value:.2f}" for value in marks["cv"]]
     reach = float(frame["total"].max())

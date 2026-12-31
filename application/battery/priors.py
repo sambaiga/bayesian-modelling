@@ -23,7 +23,7 @@ def complete_pooling() -> pd.DataFrame:
             ("Effects β", "Normal(0, 0.2²)", "Effect of each standardised diagnostic"),
             ("Precision φ", "LogNormal(ln 100, 1)", "Noise of the Beta likelihood"),
         ],
-        columns=["Parameter", "Prior", "Role"],  # ty: ignore[invalid-argument-type]
+        columns=["Parameter", "Prior", "Role"],
     )
 
 
@@ -45,7 +45,7 @@ def hierarchical() -> pd.DataFrame:
             ("Effects β", "Normal(0, 0.2²)", "Effect of each standardised diagnostic"),
             ("Precision φ", "LogNormal(ln 100, 1)", "Noise of the Beta likelihood"),
         ],
-        columns=["Parameter", "Prior", "Role"],  # ty: ignore[invalid-argument-type]
+        columns=["Parameter", "Prior", "Role"],
     )
 
 
@@ -63,5 +63,5 @@ def failure_rate(priors: dict[str, tuple[float, float]]) -> pd.DataFrame:
             (name, f"Gamma({shape:g}, {rate:g})", f"{rate / shape:.1f}", f"{rate:g}")
             for name, (shape, rate) in priors.items()
         ],
-        columns=["Prior", "Gamma(shape, rate)", "Mean life (years)", "Worth (machine-years)"],  # ty: ignore[invalid-argument-type]
+        columns=["Prior", "Gamma(shape, rate)", "Mean life (years)", "Worth (machine-years)"],
     )

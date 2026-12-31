@@ -10,7 +10,7 @@ studies of the posts (battery end of life, agriculture and climate). The library
 ```bash
 uv sync                          # the locked environment, with the development tools
 uv sync --extra plot             # add the figures of the posts (lets-plot, great-tables, matplotlib)
-uv sync --all-extras             # add the data loaders, the posts and the notebooks as well
+uv sync --all-extras             # add the data loaders, the scores of twiga used by the applications and the notebooks
 make hooks                       # git hooks, run by prek; settings in config/
 make check                       # ruff, ty, deptry, docstrings and the tests
 ```
@@ -20,8 +20,9 @@ the `plot` extra. The model code runs with the PyMC sampler and with nutpie or N
 
 ## Layout
 
-- `bayes/`: the library: workflow, pooling, likelihoods, state space and rolling forecasts, censoring-free scores and
-  checks, and the figure theme. It imports nothing from `application/`; `tests/test_layering.py` enforces this.
+- `bayes/`: the library: workflow, pooling, likelihoods, state space and rolling forecasts, posterior checks and
+  the figure theme. It imports nothing from `application/`, and it holds no score that twiga provides (interval,
+  point and decision scores come from `twiga.core.metrics`); `tests/test_layering.py` enforces the first rule.
 - `application/`: the studies of the posts, each importing `bayes`: `battery/` (state of health, time to end of life,
   retirement decisions, CALCE and Severson data), `agriculture/` (seasonal rainfall, onset of the rains, planting
   decision) and `diagrams/` (concept diagrams). Figures of a study are in its `plot/` folder.

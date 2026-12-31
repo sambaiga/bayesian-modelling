@@ -40,7 +40,7 @@ repos:
         files: ^(bayes|application|scripts)/
         # Files that predate the standard are listed in config/docstring-baseline.txt (17 on 30 December 2026):
         # remove a file from the list when its docstrings pass, never add one.
-        exclude: '^(application/battery/censoring\.py|bayes/association\.py|application/agriculture/onset_model\.py|application/agriculture/onset_tables\.py|bayes/decision\.py|application/battery/plot/battery\.py|application/agriculture/plot/climate\.py|application/diagrams/concepts\.py|application/diagrams/covers\.py|application/battery/plot/eol\.py|bayes/plot/icons\.py|application/diagrams/learning\.py|application/agriculture/plot/onset_story\.py|application/diagrams/signals\.py|application/battery/beta_degradation\.py|bayes/utils/logging\.py)$'
+        exclude: '^(application/battery/censoring\.py|bayes/association\.py|application/agriculture/onset_model\.py|application/agriculture/onset_tables\.py|application/battery/plot/battery\.py|application/agriculture/plot/climate\.py|application/diagrams/concepts\.py|application/diagrams/covers\.py|application/battery/plot/eol\.py|bayes/plot/icons\.py|application/diagrams/learning\.py|application/agriculture/plot/onset_story\.py|application/diagrams/signals\.py|application/battery/beta_degradation\.py|bayes/utils/logging\.py)$'
         stages: [pre-push]
       - id: deptry
         name: deptry (unused and missing dependencies)

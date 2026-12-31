@@ -198,7 +198,7 @@ def survival_priors() -> GT:
                 "Standardised offsets of the non-centred form.",
             ),
         ],
-        columns=["Parameter", "Prior", "Reason"],  # ty: ignore[invalid-argument-type]
+        columns=["Parameter", "Prior", "Reason"],
     )
     return themed_gt(GT(frame).cols_align("left"))
 

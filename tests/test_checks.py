@@ -134,16 +134,16 @@ def test_value_frame_has_a_curve_for_each_method_and_a_climatological_forecast_h
 
 
 def test_bootstrap_value_brackets_the_value_of_the_whole_sample_and_is_wider_with_fewer_seasons():
-    from bayes import decision
+    from twiga.core.metrics.decision import relative_economic_value_curve
 
     generator = np.random.default_rng(0)
     rows = pd.DataFrame({"season": np.repeat(np.arange(30), 3), "probability": generator.uniform(0.05, 0.95, 90)})
     rows["event"] = (generator.uniform(size=90) < rows["probability"]).astype(float)
     ratios = np.array([0.3, 0.5])
     out = checks.bootstrap_value(rows, ratios, seed=1, draws=300)
-    whole = decision.value_curve(rows["probability"].to_numpy(), rows["event"].to_numpy().astype(bool), ratios)[
-        "value"
-    ].to_numpy()
+    whole = relative_economic_value_curve(
+        rows["probability"].to_numpy(), rows["event"].to_numpy().astype(bool), ratios
+    )[1]
     assert (out["lower"] <= out["median"]).all() and (out["median"] <= out["upper"]).all()
     assert (out["lower"].to_numpy() < whole + 0.05).all() and (out["upper"].to_numpy() > whole - 0.05).all()
     few = checks.bootstrap_value(rows[rows["season"] < 8], ratios, seed=1, draws=300)

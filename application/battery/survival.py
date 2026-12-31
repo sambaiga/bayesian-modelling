@@ -19,6 +19,8 @@ import pandas as pd
 import pymc as pm
 from scipy import special
 
+from bayes.likelihoods import right_censored
+
 CYCLE_SCALE = 1000.0  # cycles in one unit of the Weibull model, which keeps its parameters near one
 
 
@@ -47,7 +49,7 @@ def end_of_life(frame: pd.DataFrame, threshold: float = 80.0) -> pd.DataFrame:
         }
     ).rename_axis("cell")
     starts = grouped["soh"].first()
-    below = starts.index[starts < threshold].tolist()
+    below = starts[starts < threshold].index.tolist()
     if below:
         raise ValueError(f"cells already below the threshold in their first record: {below}")
     return table.reset_index().sort_values(["CellType", "eol"], ignore_index=True)
@@ -153,18 +155,16 @@ def weibull_model(
     if shape_prior[0] <= 0 or shape_prior[1] <= 0:
         raise ValueError("the median and the spread of the shape prior must be positive")
     time = table["time"].to_numpy(float) / scale
-    upper = np.where(table["event"].to_numpy(bool), np.inf, time)  # a record at its upper bound is censored
     with pm.Model(coords={"chemistry": chemistries, "cell": table["cell"].to_numpy()}) as model:
         alpha = pm.LogNormal("alpha", np.log(shape_prior[0]), shape_prior[1])
         mu = pm.Normal("mu", np.log(0.8), 0.7)
         delta = pm.Normal("delta", 0.0, 0.5)
         beta_chem = pm.Deterministic("beta_chem", pm.math.exp(mu + (np.arange(2) - 0.5) * delta), dims="chemistry")
-        pm.Censored(
+        right_censored(
             "lifetime",
             pm.Weibull.dist(alpha=alpha, beta=beta_chem[chemistry_index]),
-            lower=None,
-            upper=upper,
-            observed=time,
+            time,
+            table["event"].to_numpy(bool),
             dims="cell",
         )
     return model
