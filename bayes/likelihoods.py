@@ -74,7 +74,7 @@ def negative_binomial(
     dispersion: Parameter,
     exposure: np.ndarray | float = 1.0,
     observed: np.ndarray | None = None,
-    dims: str | None = None,
+    dims: str | tuple[str, ...] | None = None,
 ) -> pm.NegativeBinomial:
     """Negative binomial count whose mean is the rate times the exposure.
 
@@ -87,7 +87,7 @@ def negative_binomial(
         dispersion: Dispersion ``alpha`` of the negative binomial, positive.
         exposure: Exposure of each record, positive; one for records of equal length.
         observed: The counts, or ``None`` to define the variable without data.
-        dims: Dimension of the records in the model.
+        dims: Dimension, or dimensions, of the records in the model.
 
     Returns:
         The variable.

@@ -189,6 +189,7 @@ vl-convert-python = "vl_convert"
 
 [tool.deptry.per_rule_ignores]
 DEP002 = ["pytensor", "nutpie", "numpyro", "pymc-extras", "netcdf4", "h5py", "pyarrow", "ipykernel", "notebook", "ipywidgets", "altair", "seaborn", "scienceplots", "tqdm", "vl-convert-python", "twiga"]  # runtime backends, the optional samplers and the notebook extras
+DEP003 = ["jax"]  # comes with the numpyro extra; the measurement script seeds NumPyro with it
 DEP004 = ["interrogate", "pytest"]  # development tools
 
 [tool.bandit]
