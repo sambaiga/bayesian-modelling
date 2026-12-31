@@ -242,39 +242,57 @@ def switched_forecasts(scores: pd.DataFrame, method: str, reference: str, strong
     return pd.concat([chosen, others], ignore_index=True).assign(method="Switched")
 
 
-def _value(probability: pd.Series, event: pd.Series, ratios: np.ndarray) -> np.ndarray:
+def _value(
+    probability: pd.Series, event: pd.Series, ratios: np.ndarray, reference_rate: float | None = None
+) -> np.ndarray:
     """Relative economic value at each cost-loss ratio (twiga ``relative_economic_value_curve``).
 
     Args:
         probability: Forecast probability of the event for each observation.
         event: Whether the event occurred.
         ratios: Cost-loss ratios between 0 and 1.
+        reference_rate: Event rate of the climatological decision; ``None`` uses the rate of the scored rows.
 
     Returns:
         The value at each ratio.
     """
-    return relative_economic_value_curve(probability.to_numpy(), event.to_numpy().astype(bool), ratios)[1]
+    return relative_economic_value_curve(probability.to_numpy(), event.to_numpy().astype(bool), ratios, reference_rate)[
+        1
+    ]
 
 
-def value_frame(scores: pd.DataFrame, ratios: np.ndarray) -> pd.DataFrame:
+def value_frame(scores: pd.DataFrame, ratios: np.ndarray, reference_rate: float | None = None) -> pd.DataFrame:
     """Relative economic value of the probabilities of each method for a range of cost-loss ratios.
 
     Args:
         scores: Rows with ``method``, ``probability`` and ``event``.
         ratios: Cost-loss ratios between 0 and 1.
+        reference_rate: Event rate of the training seasons for the climatological decision. Without it the rate of the
+            scored seasons is used, which is known only afterwards and favours the reference.
 
     Returns:
         Rows with ``method``, ``ratio`` and ``value``.
     """
     parts = [
-        pd.DataFrame({"ratio": ratios, "value": _value(rows["probability"], rows["event"], ratios), "method": name})
+        pd.DataFrame(
+            {
+                "ratio": ratios,
+                "value": _value(rows["probability"], rows["event"], ratios, reference_rate),
+                "method": name,
+            }
+        )
         for name, rows in scores.groupby("method", sort=False)
     ]
     return pd.concat(parts, ignore_index=True)[["method", "ratio", "value"]]
 
 
 def bootstrap_value(
-    forecasts: pd.DataFrame, ratios: np.ndarray, seed: int = 0, draws: int = 500, level: float = 0.9
+    forecasts: pd.DataFrame,
+    ratios: np.ndarray,
+    seed: int = 0,
+    draws: int = 500,
+    level: float = 0.9,
+    reference_rate: float | None = None,
 ) -> pd.DataFrame:
     """Median and interval of the relative economic value, from resampling whole seasons.
 
@@ -284,6 +302,8 @@ def bootstrap_value(
         seed: Seed of the resampling.
         draws: Number of bootstrap samples.
         level: Coverage of the interval.
+        reference_rate: Event rate of the training seasons, held fixed in every resample; ``None`` uses the rate of each
+            resample.
 
     Returns:
         Rows with ``ratio``, ``median``, ``lower`` and ``upper``.
@@ -294,7 +314,7 @@ def bootstrap_value(
     values = []
     for pick in picks:
         resampled = pd.concat([groups[seasons_list[k]] for k in pick])
-        values.append(_value(resampled["probability"], resampled["event"], ratios))
+        values.append(_value(resampled["probability"], resampled["event"], ratios, reference_rate))
     values = np.array(values)
     margin = 100 * (1.0 - level) / 2.0
     lower, median, upper = np.nanpercentile(values, [margin, 50, 100 - margin], axis=0)

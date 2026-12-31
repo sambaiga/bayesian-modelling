@@ -123,7 +123,7 @@ def simulate_counts(
     return counts, pd.DataFrame({"series": np.arange(series), "log_rate": log_rate})
 
 
-def count_log_likelihood(posterior: xr.Dataset, counts: np.ndarray, exposure: float = 1.0) -> xr.DataArray:
+def count_log_likelihood(posterior: xr.Dataset, counts: np.ndarray, exposure: np.ndarray | float = 1.0) -> xr.DataArray:
     """Log likelihood of each period of counts for every posterior draw, summed over the series.
 
     The leave-future-out score of ArviZ needs one term for each time point. The series of one period are scored
@@ -132,15 +132,17 @@ def count_log_likelihood(posterior: xr.Dataset, counts: np.ndarray, exposure: fl
     Args:
         posterior: The ``posterior`` group of a fit of :func:`pooled_count_model`.
         counts: Counts with one row for each period and one column for each series.
-        exposure: Exposure of a period.
+        exposure: Exposure of each count, positive: one number, or an array of the shape of ``counts``. It must be the
+            exposure that the model was fitted with, or the scores are not those of the fitted model.
 
     Returns:
         Array with the dimensions ``chain``, ``draw`` and ``time``.
     """
     counts = np.asarray(counts)
+    exposure = np.broadcast_to(np.asarray(exposure, dtype=float), counts.shape)
     log_rate = posterior["log_rate"].transpose("chain", "draw", "series").to_numpy()
     dispersion = posterior["dispersion"].transpose("chain", "draw").to_numpy()[:, :, None, None]
-    mean = np.exp(log_rate)[:, :, None, :] * exposure
+    mean = np.exp(log_rate)[:, :, None, :] * exposure[None, None]
     terms = stats.nbinom.logpmf(counts[None, None], dispersion, dispersion / (dispersion + mean))
     return xr.DataArray(
         terms.sum(axis=-1),
@@ -157,41 +159,53 @@ class CountRefits(SamplingWrapper):
 
     Args:
         counts: All counts, with one row for each period and one column for each series.
+        exposure: Exposure of each count, one number or an array of the shape of ``counts``; the refits use the rows
+            before the forecast origin and the scores use the rows after it.
         pooling: The pooling of the model, as in :func:`pooled_count_model`.
         seed: Seed of every refit.
         sampler_settings: Keyword arguments of :func:`bayes.workflow.fit`, such as ``draws`` and ``tune``.
     """
 
-    def __init__(self, counts: np.ndarray, pooling: str = "partial", seed: int = 0, **sampler_settings) -> None:
+    def __init__(
+        self,
+        counts: np.ndarray,
+        exposure: np.ndarray | float = 1.0,
+        pooling: str = "partial",
+        seed: int = 0,
+        **sampler_settings,
+    ) -> None:
         super().__init__(model=None)
         self.counts = np.asarray(counts)
+        self.exposure = np.broadcast_to(np.asarray(exposure, dtype=float), self.counts.shape)
         self.pooling = pooling
         self.seed = seed
         self.sampler_settings = sampler_settings
 
     def sel_observations(self, idx):
-        """The counts before the excluded periods and the counts of the excluded periods.
+        """The counts and exposure before the excluded periods, and those of the excluded periods.
 
         Args:
             idx: Indices of the periods to leave out.
 
         Returns:
-            The training counts and the excluded counts.
+            The training pair and the excluded pair, each of the counts and their exposure.
         """
         keep = np.ones(self.counts.shape[0], dtype=bool)
         keep[np.asarray(idx)] = False
-        return self.counts[keep], self.counts[np.asarray(idx)]
+        excluded = np.asarray(idx)
+        return (self.counts[keep], self.exposure[keep]), (self.counts[excluded], self.exposure[excluded])
 
     def sample(self, modified_observed_data):
         """Fit the model on the training counts.
 
         Args:
-            modified_observed_data: The training counts.
+            modified_observed_data: The training counts and their exposure.
 
         Returns:
             The inference data of the fit.
         """
-        model = pooled_count_model(modified_observed_data, pooling=self.pooling)
+        training, exposure = modified_observed_data
+        model = pooled_count_model(training, exposure, pooling=self.pooling)
         return workflow.fit(model, seed=self.seed, **self.sampler_settings)
 
     def get_inference_data(self, fitted_model):
@@ -209,10 +223,11 @@ class CountRefits(SamplingWrapper):
         """Log likelihood of the excluded periods under the posterior of a refit.
 
         Args:
-            excluded_obs: The excluded counts.
+            excluded_obs: The excluded counts and their exposure.
             idata__i: The inference data of the refit.
 
         Returns:
             Array with the dimensions ``chain``, ``draw`` and ``time``.
         """
-        return count_log_likelihood(idata__i.posterior, excluded_obs)
+        excluded, exposure = excluded_obs
+        return count_log_likelihood(idata__i.posterior, excluded, exposure)
