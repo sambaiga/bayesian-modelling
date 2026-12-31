@@ -17,6 +17,8 @@ works themselves were not opened, and the tests check the formula instead of rel
 
 from __future__ import annotations
 
+from typing import Any
+
 import numpy as np
 import pandas as pd
 import pymc as pm
@@ -53,6 +55,56 @@ def shrinkage_weight(count: np.ndarray | float, sigma: float, tau: float) -> np.
         raise ValueError("a count cannot be negative")
     weight = sigma**2 / (sigma**2 + count * tau**2)
     return float(weight) if weight.ndim == 0 else weight
+
+
+def pooled_effect(
+    name: str,
+    dims: str,
+    size: int,
+    pooling: str,
+    prior: tuple[float, float],
+    spread_scale: float,
+    centre_name: str = "centre",
+    spread_name: str = "spread",
+    offset_name: str = "offset",
+    common_name: str = "common",
+) -> Any:
+    """One effect for each group, tied together at the level of pooling that is named, inside a model context.
+
+    Partial pooling draws the effect from a normal law with centre ``centre`` and spread ``spread`` through standard
+    normal offsets (the non-centred form). Complete pooling gives every group the one value ``common``. No pooling
+    gives each group an independent normal effect with the prior itself. The variable names are arguments, so that a
+    model keeps the names that its stored fits and tables already use.
+
+    Args:
+        name: Name of the effect, a deterministic variable for partial and complete pooling.
+        dims: Name of the model coordinate that indexes the groups.
+        size: Number of groups.
+        pooling: ``"none"``, ``"complete"`` or ``"partial"``.
+        prior: Mean and standard deviation of the normal prior of the effect, or of its centre under partial pooling.
+        spread_scale: Scale of the half-normal prior of the spread under partial pooling.
+        centre_name: Name of the centre under partial pooling.
+        spread_name: Name of the spread under partial pooling.
+        offset_name: Name of the standardised offsets under partial pooling.
+        common_name: Name of the shared value under complete pooling.
+
+    Returns:
+        The variable of the effect, one value for each group.
+
+    Raises:
+        ValueError: If the pooling is unknown.
+    """
+    if pooling not in POOLING:
+        raise ValueError(f"the pooling must be one of {POOLING}, not {pooling!r}")
+    if pooling == "partial":
+        centre = pm.Normal(centre_name, *prior)
+        spread = pm.HalfNormal(spread_name, spread_scale)
+        offset = pm.Normal(offset_name, 0.0, 1.0, dims=dims)
+        return pm.Deterministic(name, centre + spread * offset, dims=dims)
+    if pooling == "complete":
+        common = pm.Normal(common_name, *prior)
+        return pm.Deterministic(name, common + pm.math.zeros(size), dims=dims)
+    return pm.Normal(name, *prior, dims=dims)
 
 
 def group_means_model(

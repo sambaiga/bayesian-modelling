@@ -1,4 +1,5 @@
 import numpy as np
+import pymc as pm
 import pytest
 
 from bayes import pooling, workflow
@@ -72,3 +73,35 @@ def test_the_model_refuses_an_unknown_pooling_and_mismatched_arrays():
         pooling.group_means_model(np.ones(3), np.arange(4))
     with pytest.raises(ValueError, match="positive"):
         pooling.group_means_model(np.ones(3), np.arange(3), spread=0.0)
+
+
+def effect_model(pooling_name: str, size: int = 4):
+    with pm.Model(coords={"region": list("abcd")[:size]}) as model:
+        effect = pooling.pooled_effect("slope", "region", size, pooling_name, (0.0, 1.0), 0.3)
+        pm.Normal("y", effect, 1.0, observed=np.zeros(size))
+    return model
+
+
+def test_the_effect_has_the_names_of_each_level_of_pooling():
+    names = {mode: {v.name for v in effect_model(mode).unobserved_RVs} for mode in pooling.POOLING}
+    assert names["partial"] == {"centre", "spread", "offset", "slope"}
+    assert names["complete"] == {"common", "slope"}
+    assert names["none"] == {"slope"}
+
+
+def test_complete_pooling_gives_every_group_the_value_of_the_common_effect():
+    model = effect_model("complete")
+    values = pm.draw(pm.do(model, {"common": 0.7})["slope"])
+    assert values.shape == (4,) and np.allclose(values, 0.7)
+
+
+def test_partial_pooling_is_the_centre_plus_the_spread_times_the_offsets():
+    model = effect_model("partial")
+    offsets = np.array([1.0, -1.0, 0.5, 0.0])
+    values = pm.draw(pm.do(model, {"centre": 0.2, "spread": 0.5, "offset": offsets})["slope"])
+    assert np.allclose(values, 0.2 + 0.5 * offsets)
+
+
+def test_the_effect_refuses_an_unknown_pooling():
+    with pytest.raises(ValueError):
+        effect_model("hierarchical")
