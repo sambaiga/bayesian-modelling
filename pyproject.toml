@@ -22,7 +22,6 @@ dependencies = [
     "netcdf4>=1.7.0",
     "scikit-learn>=1.7.2",
     "requests>=2.32",
-    "joblib>=1.4",
     "arviz-stats>=1.4.0",
 ]
 
@@ -39,6 +38,9 @@ plot = [
 data = [
     "h5py>=3.12.0",
     "pyarrow>=17.0.0",
+]
+application = [
+    "twiga>=1.2.0",
 ]
 nutpie = [
     "nutpie>=0.16.11",
@@ -186,7 +188,7 @@ great-tables = "great_tables"
 vl-convert-python = "vl_convert"
 
 [tool.deptry.per_rule_ignores]
-DEP002 = ["pytensor", "nutpie", "numpyro", "pymc-extras", "netcdf4", "h5py", "pyarrow", "ipykernel", "notebook", "ipywidgets", "altair", "seaborn", "scienceplots", "tqdm", "vl-convert-python"]  # runtime backends, the optional samplers and the notebook extras
+DEP002 = ["pytensor", "nutpie", "numpyro", "pymc-extras", "netcdf4", "h5py", "pyarrow", "ipykernel", "notebook", "ipywidgets", "altair", "seaborn", "scienceplots", "tqdm", "vl-convert-python", "twiga"]  # runtime backends, the optional samplers and the notebook extras
 DEP004 = ["interrogate", "pytest"]  # development tools
 
 [tool.bandit]

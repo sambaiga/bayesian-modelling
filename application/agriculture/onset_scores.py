@@ -159,7 +159,7 @@ def reliability(probability: np.ndarray, outcome: np.ndarray, bins: int = 5) -> 
         for b in range(bins)
         if (index == b).any()
     ]
-    return pd.DataFrame(rows, columns=["forecast", "observed", "count"])  # ty: ignore[invalid-argument-type]
+    return pd.DataFrame(rows, columns=["forecast", "observed", "count"])
 
 
 def interval_coverage(draws: np.ndarray, time: np.ndarray, event: np.ndarray, level: float = 0.9) -> float:

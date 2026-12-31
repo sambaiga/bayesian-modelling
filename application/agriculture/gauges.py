@@ -57,7 +57,7 @@ def coverage(rain: pd.Series, first: int, last: int) -> pd.Series:
     days = pd.Series(
         {year: 366 if pd.Timestamp(year, 12, 31).dayofyear == 366 else 365 for year in range(first, last + 1)}
     )
-    return (observed.reindex(days.index).fillna(0) / days).clip(upper=1.0)
+    return (observed.reindex(days.index).fillna(0) / days).clip(upper=1.0)  # ty: ignore[invalid-explicit-return]
 
 
 def monthly_totals(rain: pd.Series, minimum: int = 27) -> pd.Series:

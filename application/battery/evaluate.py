@@ -13,9 +13,9 @@ from typing import Any, NamedTuple
 import numpy as np
 import pandas as pd
 from sklearn.preprocessing import StandardScaler
+from twiga.core.metrics.interval import interval_coverage, winkler_score
 
 from application.battery import hierarchical as hier
-from bayes.metrics.interval import interval_coverage, interval_score
 
 # Each strategy is a level of pooling and whether the diagnostics enter the model. The control has no diagnostics.
 STRATEGY = {
@@ -120,7 +120,7 @@ def score(frame: pd.DataFrame, alpha: float = ALPHA) -> dict[str, float]:
         "rmse": float(np.sqrt(np.mean(error**2))),
         "coverage": float(interval_coverage(observed, frame["lower"].to_numpy(), frame["upper"].to_numpy())),
         "width": float(np.mean(frame["upper"] - frame["lower"])),
-        "interval": interval_score(observed, frame["lower"].to_numpy(), frame["upper"].to_numpy(), alpha),
+        "interval": float(winkler_score(observed, frame["lower"].to_numpy(), frame["upper"].to_numpy(), alpha)),
         "n": len(frame),
     }
 

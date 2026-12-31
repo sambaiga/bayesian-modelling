@@ -2,7 +2,7 @@
 
 The module builds the model, samples it with a cache, summarises the posterior and predicts the state of health of a
 cell that was, or was not, part of the fitted data. It holds no plotting and no scoring; see
-``application.battery.plot.hierarchy`` and ``bayes.metrics.interval``.
+``application.battery.plot.hierarchy`` and ``application.battery.evaluate``.
 """
 
 from __future__ import annotations
