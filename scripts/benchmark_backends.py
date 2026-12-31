@@ -74,7 +74,11 @@ def numpyro_posterior(
     centre = float(np.log(max(training.sum() / training.size, 1e-3)))
 
     def model(counts):
-        """The model of :func:`bayes.counts.pooled_count_model` with partial pooling, in NumPyro."""
+        """The model of :func:`bayes.counts.pooled_count_model` with partial pooling, in NumPyro.
+
+        Args:
+            counts: Training counts, one column for each series.
+        """
         mu = numpyro.sample("mu", dist.Normal(centre, 1.5))
         dispersion = numpyro.sample("dispersion", dist.Gamma(2.0, 0.5))
         tau = numpyro.sample("tau", dist.HalfNormal(1.0))
