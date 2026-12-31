@@ -14,10 +14,14 @@ which a notebook scores with the scores of twiga.
 
 from __future__ import annotations
 
+from arviz_stats import SamplingWrapper
 import numpy as np
 import pandas as pd
 import pymc as pm
+from scipy import stats
+import xarray as xr
 
+from bayes import workflow
 from bayes.likelihoods import negative_binomial
 from bayes.pooling import POOLING
 
@@ -31,8 +35,8 @@ def pooled_count_model(counts: np.ndarray, exposure: np.ndarray | float = 1.0, p
         pooling: ``"none"`` (each series alone), ``"complete"`` (one rate for all) or ``"partial"``.
 
     Returns:
-        The PyMC model, with the coordinate ``series`` and the variables ``mu``, ``tau`` (partial pooling only),
-        ``log_rate`` of each series and ``dispersion``.
+        The PyMC model, with the coordinates ``time`` and ``series`` and the variables ``mu``, ``tau`` (partial pooling
+        only), ``log_rate`` of each series and ``dispersion``.
 
     Raises:
         ValueError: If the pooling is unknown, the counts are not a two-dimensional array of non-negative integers or
@@ -43,10 +47,10 @@ def pooled_count_model(counts: np.ndarray, exposure: np.ndarray | float = 1.0, p
     counts = np.asarray(counts)
     if counts.ndim != 2 or np.any(counts < 0) or not np.all(counts == np.floor(counts)):
         raise ValueError("the counts must be a two-dimensional array of non-negative integers")
-    series = counts.shape[1]
+    periods, series = counts.shape
     exposure = np.broadcast_to(np.asarray(exposure, dtype=float), counts.shape)
     centre = float(np.log(max(counts.sum() / exposure.sum(), 1e-3)))
-    with pm.Model(coords={"series": np.arange(series)}) as model:
+    with pm.Model(coords={"time": np.arange(periods), "series": np.arange(series)}) as model:
         mu = pm.Normal("mu", centre, 1.5)
         dispersion = pm.Gamma("dispersion", 2.0, 0.5)
         if pooling == "partial":
@@ -63,6 +67,7 @@ def pooled_count_model(counts: np.ndarray, exposure: np.ndarray | float = 1.0, p
             dispersion,
             exposure=exposure,
             observed=counts,
+            dims=("time", "series"),
         )
     return model
 
@@ -116,3 +121,98 @@ def simulate_counts(
     mean = np.exp(log_rate)[None, :] * np.ones((periods, 1))
     counts = generator.poisson(generator.gamma(dispersion, mean / dispersion))
     return counts, pd.DataFrame({"series": np.arange(series), "log_rate": log_rate})
+
+
+def count_log_likelihood(posterior: xr.Dataset, counts: np.ndarray, exposure: float = 1.0) -> xr.DataArray:
+    """Log likelihood of each period of counts for every posterior draw, summed over the series.
+
+    The leave-future-out score of ArviZ needs one term for each time point. The series of one period are scored
+    together, because a forecaster of all series is judged on all of them.
+
+    Args:
+        posterior: The ``posterior`` group of a fit of :func:`pooled_count_model`.
+        counts: Counts with one row for each period and one column for each series.
+        exposure: Exposure of a period.
+
+    Returns:
+        Array with the dimensions ``chain``, ``draw`` and ``time``.
+    """
+    counts = np.asarray(counts)
+    log_rate = posterior["log_rate"].transpose("chain", "draw", "series").to_numpy()
+    dispersion = posterior["dispersion"].transpose("chain", "draw").to_numpy()[:, :, None, None]
+    mean = np.exp(log_rate)[:, :, None, :] * exposure
+    terms = stats.nbinom.logpmf(counts[None, None], dispersion, dispersion / (dispersion + mean))
+    return xr.DataArray(
+        terms.sum(axis=-1),
+        dims=("chain", "draw", "time"),
+        coords={"chain": posterior["chain"], "draw": posterior["draw"], "time": np.arange(counts.shape[0])},
+    )
+
+
+class CountRefits(SamplingWrapper):
+    """Refits of :func:`pooled_count_model` on the periods before a forecast origin, for leave-future-out scores.
+
+    Pass an instance as ``wrapper`` to :func:`arviz_stats.lfo_cv`, with an inference data whose ``log_likelihood`` group
+    holds ``counts`` from :func:`count_log_likelihood`.
+
+    Args:
+        counts: All counts, with one row for each period and one column for each series.
+        pooling: The pooling of the model, as in :func:`pooled_count_model`.
+        seed: Seed of every refit.
+        sampler_settings: Keyword arguments of :func:`bayes.workflow.fit`, such as ``draws`` and ``tune``.
+    """
+
+    def __init__(self, counts: np.ndarray, pooling: str = "partial", seed: int = 0, **sampler_settings) -> None:
+        super().__init__(model=None)
+        self.counts = np.asarray(counts)
+        self.pooling = pooling
+        self.seed = seed
+        self.sampler_settings = sampler_settings
+
+    def sel_observations(self, idx):
+        """The counts before the excluded periods and the counts of the excluded periods.
+
+        Args:
+            idx: Indices of the periods to leave out.
+
+        Returns:
+            The training counts and the excluded counts.
+        """
+        keep = np.ones(self.counts.shape[0], dtype=bool)
+        keep[np.asarray(idx)] = False
+        return self.counts[keep], self.counts[np.asarray(idx)]
+
+    def sample(self, modified_observed_data):
+        """Fit the model on the training counts.
+
+        Args:
+            modified_observed_data: The training counts.
+
+        Returns:
+            The inference data of the fit.
+        """
+        model = pooled_count_model(modified_observed_data, pooling=self.pooling)
+        return workflow.fit(model, seed=self.seed, **self.sampler_settings)
+
+    def get_inference_data(self, fitted_model):
+        """The fit already is an inference data.
+
+        Args:
+            fitted_model: Output of :meth:`sample`.
+
+        Returns:
+            The same object.
+        """
+        return fitted_model
+
+    def log_likelihood__i(self, excluded_obs, idata__i):
+        """Log likelihood of the excluded periods under the posterior of a refit.
+
+        Args:
+            excluded_obs: The excluded counts.
+            idata__i: The inference data of the refit.
+
+        Returns:
+            Array with the dimensions ``chain``, ``draw`` and ``time``.
+        """
+        return count_log_likelihood(idata__i.posterior, excluded_obs)

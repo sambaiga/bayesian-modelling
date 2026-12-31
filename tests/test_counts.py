@@ -1,6 +1,7 @@
 import numpy as np
 import pytest
 from scipy import stats
+import xarray as xr
 
 from bayes import counts as counting, workflow
 
@@ -64,3 +65,35 @@ def test_predictive_draws_have_the_mean_and_the_variance_of_the_negative_binomia
 def test_simulated_counts_have_the_requested_shape_and_a_table_of_the_true_rates():
     data, truth = counting.simulate_counts(6, 9, np.random.default_rng(0))
     assert data.shape == (9, 6) and list(truth.columns) == ["series", "log_rate"] and len(truth) == 6
+
+
+def test_the_summed_log_likelihood_equals_the_log_probability_of_the_model():
+    data, _ = counting.simulate_counts(3, 6, np.random.default_rng(2))
+    model = counting.pooled_count_model(data)
+    idata = workflow.fit(model, seed=1, draws=20, tune=100, chains=2)
+    per_period = counting.count_log_likelihood(idata.posterior, data)
+    assert per_period.dims == ("chain", "draw", "time")
+    first = idata.posterior.isel(chain=0, draw=0)
+    point = {
+        "mu": float(first["mu"]),
+        "dispersion_log__": float(np.log(first["dispersion"])),
+        "tau_log__": float(np.log(first["tau"])),
+        "offset": first["offset"].to_numpy(),
+    }
+    total = float(model.compile_logp(vars=[model["counts"]], sum=True)(point))
+    assert float(per_period.isel(chain=0, draw=0).sum()) == pytest.approx(total, rel=1e-9)
+
+
+def test_leave_future_out_by_arviz_agrees_with_the_refit_at_every_origin_and_refits_less():
+    from arviz_stats import lfo_cv
+
+    data, _ = counting.simulate_counts(3, 36, np.random.default_rng(11), mu=1.0, tau=0.3)
+    settings = {"draws": 200, "tune": 300, "chains": 2, "target_accept": 0.95}
+    idata = workflow.fit(counting.pooled_count_model(data), seed=4, **settings)
+    idata["log_likelihood"] = xr.Dataset({"counts": counting.count_log_likelihood(idata.posterior, data)})
+    wrapper = counting.CountRefits(data, seed=4, **settings)
+    common = {"wrapper": wrapper, "var_name": "counts", "min_observations": 30, "forecast_horizon": 1}
+    approx = lfo_cv(idata, method="approx", **common)
+    exact = lfo_cv(idata, method="exact", **common)
+    assert abs(float(approx.elpd) - float(exact.elpd)) < 3 * float(exact.se)
+    assert approx.n_refits <= exact.n_refits
