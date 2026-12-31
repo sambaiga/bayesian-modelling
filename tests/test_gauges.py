@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import gauges
+from application.agriculture import gauges
 
 
 def record(year: int, month: int, values: dict[int, tuple[int, str]]) -> str:
@@ -55,7 +55,7 @@ class Reply:
 
 
 def test_the_loaders_parse_what_the_server_returns_and_stop_on_an_error(monkeypatch):
-    from bayes.climate import load
+    from application.agriculture import load
 
     seen = []
     monkeypatch.setattr(
@@ -75,7 +75,7 @@ def test_the_loaders_parse_what_the_server_returns_and_stop_on_an_error(monkeypa
 
 
 def test_a_cached_gauge_is_downloaded_once_and_read_back(tmp_path, monkeypatch):
-    from bayes.climate import load
+    from application.agriculture import load
 
     calls = []
     monkeypatch.setattr(

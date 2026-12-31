@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes import survival
-from bayes.plot import eol, hierarchy
+from application.battery import survival
+from application.battery.plot import eol, hierarchy
 from bayes.plot.inline import inline_svg
 
 COLOURS = hierarchy.palette(["A", "B"])
@@ -129,7 +129,7 @@ def test_prior_lifetimes_of_the_weibull_model_cover_the_range_of_a_battery_life(
 
 
 def test_survival_bands_of_a_fitted_model_fall_with_the_cycle(tmp_path):
-    from bayes.regression import hierarchical as hier
+    from application.battery import hierarchical as hier
 
     records = table().assign(time=lambda t: t["time"], event=lambda t: t["event"])
     idata = hier.sample(survival.weibull_model(records), tmp_path / "w.nc", seed=1, draws=100, tune=100, chains=2)

@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from bayes import censoring
+from application.battery import censoring
 
 
 def test_weibull_quantile_matches_the_closed_form_and_inverts_the_survival_function():

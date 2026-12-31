@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import forecast, load, model
+from application.agriculture import forecast, load, model
 
 
 def test_climatology_has_the_variance_of_the_student_predictive_distribution():

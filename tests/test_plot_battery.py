@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.plot import battery
+from application.battery.plot import battery
 from bayes.plot.inline import inline_svg
 
 

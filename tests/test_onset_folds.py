@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import onset_folds as folds
+from application.agriculture import onset_folds as folds
 
 FAST = {"draws": 30, "tune": 30, "chains": 2, "target_accept": 0.9}
 
@@ -52,7 +52,7 @@ def test_a_stored_fold_with_another_number_of_draws_is_refused(tmp_path):
 def test_the_index_of_the_held_out_season_is_standardised_with_the_training_seasons():
     table = record()
     train, held_out = folds.split(table, 2002)
-    from bayes.climate import onset_model as om
+    from application.agriculture import onset_model as om
 
     data = om.prepare(train, held_out)
     per_season = train.drop_duplicates("season")["dmi"].to_numpy()

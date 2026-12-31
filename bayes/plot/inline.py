@@ -7,7 +7,7 @@ import re
 
 from IPython.display import HTML, display
 
-from .theme import phone_layout
+from bayes.plot.theme import phone_layout
 
 
 def inline_svg(plot, kind: str = "") -> str:
@@ -59,7 +59,7 @@ def diagram_svg(figure, max_width: int = 560) -> str:
     """Render a matplotlib concept diagram as an SVG that scales with the width of its container.
 
     Args:
-        figure: A matplotlib figure from ``bayes.plot.concepts``.
+        figure: A matplotlib figure from ``application.diagrams.concepts``.
         max_width: Widest display of the diagram in pixels; it is centred and narrower on a phone.
 
     Returns:

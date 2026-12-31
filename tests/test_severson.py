@@ -3,7 +3,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.data import severson
+from application.battery import severson
 
 
 def cell(name: str, batch: int, capacity: np.ndarray, life: float) -> pd.DataFrame:

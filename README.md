@@ -2,7 +2,8 @@
 
 Bayesian modelling with [PyMC](https://www.pymc.io) 6 and [ArviZ](https://python.arviz.org) 1: a sampling workflow with
 checks, hierarchical models with partial pooling, survival and censoring, scores of probabilistic forecasts, and the
-studies of the posts (battery end of life, agriculture and climate). The package is `bayes`.
+studies of the posts (battery end of life, agriculture and climate). The library is the package `bayes`; the studies are in
+`application/` and import it.
 
 ## Install
 
@@ -19,7 +20,11 @@ the `plot` extra. The model code runs with the PyMC sampler and with nutpie or N
 
 ## Layout
 
-- `bayes/`: the library, at the repository root. One module per focus, said in its docstring.
+- `bayes/`: the library: workflow, pooling, likelihoods, state space and rolling forecasts, censoring-free scores and
+  checks, and the figure theme. It imports nothing from `application/`; `tests/test_layering.py` enforces this.
+- `application/`: the studies of the posts, each importing `bayes`: `battery/` (state of health, time to end of life,
+  retirement decisions, CALCE and Severson data), `agriculture/` (seasonal rainfall, onset of the rains, planting
+  decision) and `diagrams/` (concept diagrams). Figures of a study are in its `plot/` folder.
 - `tests/`: one test file per module.
 - `config/`: the hook settings and the baselines of the checks (`docstring-baseline.txt` lists the files that predate
   the docstring standard; a file leaves the list when it passes, none is added).

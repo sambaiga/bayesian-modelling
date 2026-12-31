@@ -4,7 +4,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes import stopping
+from application.battery import stopping
 
 
 def cells(slopes: dict[str, float], noise: float = 0.0, seed: int = 0, length: int = 1500):

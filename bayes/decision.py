@@ -7,7 +7,7 @@ cell when ``p > alpha`` (Murphy, 1977). Expenses are in units of ``L``. The valu
 possible saving that it achieves (Richardson, 2000): 0 for a user who has only the long-run rate of the event, and 1
 for one who knows the outcome.
 
-The module is plain numpy and pandas; the probabilities come from ``bayes.regression.evaluate``.
+The module is plain numpy and pandas; the probabilities come from ``application.battery.evaluate``.
 """
 
 from __future__ import annotations

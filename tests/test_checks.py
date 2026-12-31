@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import checks
+from application.agriculture import checks
 
 
 def test_bootstrap_skill_equals_the_plain_skill_and_brackets_it():

@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes import eol_study, survival
+from application.battery import eol_study, survival
 
 TINY = {"draws": 60, "tune": 80, "chains": 2}
 

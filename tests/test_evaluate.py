@@ -3,8 +3,7 @@ import pandas as pd
 import pytest
 from sklearn.preprocessing import StandardScaler
 
-from bayes.data import calce
-from bayes.regression import evaluate, hierarchical as hier
+from application.battery import calce, evaluate, hierarchical as hier
 
 FEATURES = ["a", "b"]
 

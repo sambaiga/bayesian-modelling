@@ -2,9 +2,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import decision
-from bayes.climate.onset import SeasonStory
-from bayes.plot import onset_story as story_plots
+from application.agriculture import decision
+from application.agriculture.onset import SeasonStory
+from application.agriculture.plot import onset_story as story_plots
 
 
 def spec(figure) -> str:
