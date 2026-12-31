@@ -17,6 +17,7 @@ import pymc as pm
 from application.agriculture.indices import standardise
 from bayes import workflow
 from bayes.inference import dataset
+from bayes.pooling import pooled_effect
 
 POOLING = ("partial", "complete", "none")
 PRIORS = {
@@ -106,16 +107,7 @@ def slope_model(
     with pm.Model(coords=coords) as model:
         intercept = pm.Normal("intercept", 0.0, 0.5, dims="region")
         noise = pm.HalfNormal("noise", 1.0, dims="region")
-        if pooling == "partial":
-            centre = pm.Normal("centre", *prior)
-            spread = pm.HalfNormal("spread", 0.3)
-            offset = pm.Normal("offset", 0.0, 1.0, dims="region")
-            slope = pm.Deterministic("slope", centre + spread * offset, dims="region")
-        elif pooling == "complete":
-            common = pm.Normal("common", *prior)
-            slope = pm.Deterministic("slope", common + pm.math.zeros(len(data["regions"])), dims="region")
-        else:
-            slope = pm.Normal("slope", *prior, dims="region")
+        slope = pooled_effect("slope", "region", len(data["regions"]), pooling, prior, 0.3)
         mean = intercept[region] + slope[region] * np.asarray(data["x"])
         if shared_season:
             season_scale = pm.HalfNormal("season_scale", 1.0)

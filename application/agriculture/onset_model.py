@@ -24,6 +24,7 @@ from scipy.stats import weibull_min
 from application.agriculture.indices import standardise
 from application.agriculture.onset import WINDOW_DAYS
 from bayes.inference import dataset
+from bayes.pooling import pooled_effect
 
 SCALE = 50.0  # days in one unit of time
 POOLING = ("partial", "complete", "none")
@@ -159,16 +160,7 @@ def onset_model(
         level_spread = pm.HalfNormal("level_spread", 0.3)
         level_offset = pm.Normal("level_offset", 0.0, 1.0, dims="region")
         intercept = pm.Deterministic("intercept", level + level_spread * level_offset, dims="region")
-        if pooling == "partial":
-            centre = pm.Normal("centre", *prior)
-            spread = pm.HalfNormal("spread", 0.15)
-            offset = pm.Normal("offset", 0.0, 1.0, dims="region")
-            slope = pm.Deterministic("slope", centre + spread * offset, dims="region")
-        elif pooling == "complete":
-            common = pm.Normal("common", *prior)
-            slope = pm.Deterministic("slope", common + pm.math.zeros(len(data["regions"])), dims="region")
-        else:
-            slope = pm.Normal("slope", *prior, dims="region")
+        slope = pooled_effect("slope", "region", len(data["regions"]), pooling, prior, 0.15)
         log_scale = intercept[region_index] + slope[region_index] * index
         if shared_season:
             season_scale = pm.HalfNormal("season_scale", 0.3)
