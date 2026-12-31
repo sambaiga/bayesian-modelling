@@ -83,6 +83,38 @@ def fit(
     return idata
 
 
+def fit_variational(
+    model: pm.Model, seed: int, draws: int = 1000, iterations: int = 30000, method: str = "advi"
+) -> az.InferenceData:
+    """Fit an approximate posterior by variational inference and draw from it, as one chain of independent draws.
+
+    Mean-field variational inference (``"advi"``) replaces the posterior by independent normal laws in the unconstrained
+    space and fits them by stochastic gradient. It is fast, and it is known to understate the width of the posterior
+    when the parameters are correlated, as those of a hierarchical model are (Blei, Kucukelbir and McAuliffe, 2017).
+    The result has one chain, so R-hat and the effective sample size of :func:`convergence` do not apply to it: the
+    draws are independent by construction and say nothing about how well the approximation matches the posterior.
+    Compare the width of its predictive intervals with the sampler's instead.
+
+    Args:
+        model: The model to approximate.
+        seed: Seed of the optimiser and of the draws.
+        draws: Number of draws from the fitted approximation.
+        iterations: Number of optimiser steps.
+        method: ``"advi"`` for mean-field or ``"fullrank_advi"`` for a full covariance.
+
+    Returns:
+        The inference data, with one chain of ``draws`` draws.
+
+    Raises:
+        ValueError: If the method is not ``"advi"`` or ``"fullrank_advi"``.
+    """
+    if method not in ("advi", "fullrank_advi"):
+        raise ValueError(f"the method must be 'advi' or 'fullrank_advi', not {method!r}")
+    with model:
+        approximation = pm.fit(n=iterations, method=method, random_seed=seed, progressbar=False)
+    return approximation.sample(draws, random_seed=seed)
+
+
 def convergence(idata: az.InferenceData) -> dict[str, float]:
     """Divergences, the worst R-hat and the smallest effective sample sizes of a fit.
 

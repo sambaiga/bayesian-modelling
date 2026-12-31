@@ -1,10 +1,12 @@
-"""Measure four ways of sampling one hierarchical negative binomial model: cost, convergence and forecast score.
+"""Measure four samplers and one variational fit of one hierarchical negative binomial model.
 
 The model is :func:`bayes.counts.pooled_count_model` with partial pooling. It is fitted by the PyMC sampler, by
-nutpie, by PyMC with the NumPyro sampler, and by the same model written in plain NumPyro. For each backend the script
-records the wall time, the smallest effective sample size per second, the divergences, the largest R-hat and the
-continuous ranked probability score of the counts of the last periods, computed with twiga from draws of the posterior
-predictive.
+nutpie, by PyMC with the NumPyro sampler, and by the same model written in plain NumPyro. A fifth backend, ``advi``,
+fits the mean-field variational approximation; it has no R-hat or effective sample size, which are left empty. For each
+backend the script records the wall time, the smallest effective sample size per second, the divergences, the largest
+R-hat, the continuous ranked probability score of the counts of the last periods (computed with twiga from draws of the
+posterior predictive), the mean width of the central 90 per cent predictive interval and the share of held-out counts
+inside it. The width and the coverage show whether the approximation understates the uncertainty.
 
 Run it on the server, one backend after another, never in parallel::
 
@@ -28,7 +30,7 @@ from twiga.core.metrics.parametric import continuous_ranked_probability_score
 
 from bayes import counts as counting, workflow
 
-BACKENDS = ("pymc", "nutpie", "pymc+numpyro", "numpyro")
+BACKENDS = ("pymc", "nutpie", "pymc+numpyro", "numpyro", "advi")
 
 
 def load_counts(path: Path, series: int, holdout: int) -> tuple[np.ndarray, np.ndarray]:
@@ -163,6 +165,13 @@ def run_backend(backend: str, training: np.ndarray, holdout: np.ndarray, setting
         elapsed = time.perf_counter() - start
         report = diagnostics(samples)
         draws = predictive_from_arrays(samples, holdout.shape[0], generator)
+    elif backend == "advi":
+        idata = workflow.fit_variational(
+            counting.pooled_count_model(training), settings["seed"], draws=settings["draws"] * settings["chains"]
+        )
+        elapsed = time.perf_counter() - start
+        report = {"ess_bulk": float("nan"), "divergences": 0, "r_hat": float("nan")}
+        draws = counting.predictive_draws(idata, holdout.shape[0], generator)
     else:
         sampler = "numpyro" if backend == "pymc+numpyro" else backend
         idata = workflow.fit(counting.pooled_count_model(training), sampler=sampler, **settings)
@@ -170,6 +179,8 @@ def run_backend(backend: str, training: np.ndarray, holdout: np.ndarray, setting
         report = workflow.convergence(idata)
         draws = counting.predictive_draws(idata, holdout.shape[0], generator)
     score = float(continuous_ranked_probability_score(holdout.T, draws, axis=None))
+    lower, upper = np.quantile(draws, [0.05, 0.95], axis=0)
+    observed = holdout.T
     return {
         "backend": backend,
         "seconds": round(elapsed, 1),
@@ -178,6 +189,8 @@ def run_backend(backend: str, training: np.ndarray, holdout: np.ndarray, setting
         "divergences": report["divergences"],
         "r_hat_max": round(report["r_hat"], 4),
         "crps": round(score, 4),
+        "interval_width": round(float((upper - lower).mean()), 4),
+        "coverage_90": round(float(((observed >= lower) & (observed <= upper)).mean()), 4),
     }
 
 

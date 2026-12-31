@@ -83,3 +83,24 @@ def test_an_installed_alternative_sampler_gives_the_posterior_of_the_default_sam
     other = workflow.fit(model, 1, draws=500, tune=500, chains=2, sampler=sampler)
     assert other.posterior["mean"].mean().item() == pytest.approx(default.posterior["mean"].mean().item(), abs=0.2)
     assert workflow.convergence(other)["divergences"] == 0
+
+
+def test_variational_fit_recovers_the_conjugate_posterior_of_a_normal_mean():
+    values = np.random.default_rng(2).normal(1.0, 2.0, 50)
+    with pm.Model() as model:
+        mu = pm.Normal("mu", 0.0, 10.0)
+        pm.Normal("y", mu, 2.0, observed=values)
+    idata = workflow.fit_variational(model, seed=1, draws=2000, iterations=15000)
+    exact_precision = 1 / 10.0**2 + len(values) / 2.0**2
+    exact_mean = values.sum() / 2.0**2 / exact_precision
+    posterior = idata.posterior["mu"]
+    assert posterior.sizes["chain"] == 1 and posterior.sizes["draw"] == 2000
+    assert float(posterior.mean()) == pytest.approx(exact_mean, abs=0.05)
+    assert float(posterior.std()) == pytest.approx(exact_precision**-0.5, rel=0.15)
+
+
+def test_variational_fit_refuses_an_unknown_method():
+    with pm.Model() as model:
+        pm.Normal("x", 0.0, 1.0)
+    with pytest.raises(ValueError):
+        workflow.fit_variational(model, seed=1, method="laplace")
