@@ -3,7 +3,7 @@ import pandas as pd
 import pymc as pm
 import pytest
 
-from bayes.regression import beta_degradation
+from application.battery import beta_degradation
 
 FEATURES = ["f1", "f2"]
 

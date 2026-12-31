@@ -2,8 +2,9 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes import inference, lifetime as model
-from bayes.plot import lifetime
+from application.battery import lifetime as model
+from application.battery.plot import lifetime
+from bayes import inference
 from bayes.plot.inline import inline_svg
 
 

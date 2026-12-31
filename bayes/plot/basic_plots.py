@@ -20,7 +20,7 @@ from lets_plot.plot.core import PlotSpec
 import numpy as np
 import pandas as pd
 
-from .theme import modern_theme, pro_colors
+from bayes.plot.theme import modern_theme, pro_colors
 
 
 def line_plot(

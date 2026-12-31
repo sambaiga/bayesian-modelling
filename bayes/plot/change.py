@@ -23,7 +23,7 @@ from lets_plot import (
 import numpy as np
 import pandas as pd
 
-from .theme import BLUE, INK, ORANGE, SLATE, canvas, columns, site_theme
+from bayes.plot.theme import BLUE, INK, ORANGE, SLATE, canvas, columns, site_theme
 
 MINUS = "−"
 

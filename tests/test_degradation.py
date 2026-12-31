@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from scipy.optimize import brentq
 
-from bayes import degradation, survival
+from application.battery import degradation, survival
 
 
 def synthetic(noise: float = 0.3, seed: int = 0) -> pd.DataFrame:
@@ -52,7 +52,7 @@ def test_path_model_has_a_cell_path_for_every_cell_and_the_loss_as_observed_data
 
 
 def test_path_model_recovers_the_crossing_of_a_noisy_synthetic_cell(tmp_path):
-    from bayes.regression import hierarchical as hier
+    from application.battery import hierarchical as hier
 
     frame = synthetic()
     idata = hier.sample(degradation.path_model(frame), tmp_path / "path.nc", seed=1, draws=300, tune=400, chains=2)
@@ -122,7 +122,7 @@ def test_interval_and_pinball_score_the_draws_against_the_outcome():
 
 
 def test_path_bands_follow_the_true_path_of_a_synthetic_cell(tmp_path):
-    from bayes.regression import hierarchical as hier
+    from application.battery import hierarchical as hier
 
     idata = hier.sample(
         degradation.path_model(synthetic()), tmp_path / "bands.nc", seed=2, draws=200, tune=300, chains=2
@@ -145,7 +145,7 @@ def test_observed_loss_is_one_hundred_minus_the_state_of_health():
 
 
 def test_fitted_slope_matches_a_finite_difference_of_the_fitted_path(tmp_path):
-    from bayes.regression import hierarchical as hier
+    from application.battery import hierarchical as hier
 
     frame = synthetic()
     idata = hier.sample(degradation.path_model(frame), tmp_path / "path.nc", seed=1, draws=200, tune=300, chains=2)

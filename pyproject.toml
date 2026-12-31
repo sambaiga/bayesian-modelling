@@ -40,9 +40,6 @@ data = [
     "h5py>=3.12.0",
     "pyarrow>=17.0.0",
 ]
-posts = [
-    "pundamilia>=0.1.1",
-]
 nutpie = [
     "nutpie>=0.16.11",
 ]
@@ -72,7 +69,7 @@ requires = ["hatchling"]
 build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
-packages = ["bayes"]
+packages = ["bayes", "application"]
 
 [dependency-groups]
 dev = [
@@ -97,7 +94,7 @@ default-groups = ["dev"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 norecursedirs = ["notebook"]
-addopts = "-ra --strict-markers --strict-config --cov=bayes --cov-report=term-missing --cov-report=xml --cov-fail-under=75"
+addopts = "-ra --strict-markers --strict-config --cov=bayes --cov=application --cov-report=term-missing --cov-report=xml --cov-fail-under=75"
 filterwarnings = [
     "error:`pymc.compute_log_prior`:DeprecationWarning",  # use pymc.stats.compute_log_prior; the old name goes in 2027
 ]
@@ -110,7 +107,7 @@ markers = [
 
 [tool.coverage.run]
 branch = true
-source = ["bayes"]
+source = ["bayes", "application"]
 
 [tool.ruff]
 target-version = "py312"
@@ -144,7 +141,7 @@ max-statements = 60
 "*.ipynb" = ["E501"]  # figure captions in cell options are one line each
 
 [tool.ruff.lint.isort]
-known-first-party = ["bayes"]
+known-first-party = ["bayes", "application"]
 combine-as-imports = true
 force-sort-within-sections = true
 
@@ -159,7 +156,7 @@ quote-style = "double"
 python-version = "3.12"
 
 [tool.ty.src]
-include = ["bayes", "tests", "scripts"]
+include = ["bayes", "application", "tests", "scripts"]
 
 # Debt of the tests, counted on 30 December 2026 (pandas and numpy stubs reject plain lists and dicts that run
 # correctly). The package itself is clean; remove a rule here when the tests no longer need it, never add to it.
@@ -174,7 +171,7 @@ no-matching-overload = "ignore"
 unsupported-operator = "ignore"
 
 [tool.deptry]
-known_first_party = ["bayes"]
+known_first_party = ["bayes", "application"]
 extend_exclude = ["notebook"]
 
 [tool.deptry.package_module_name_map]
@@ -184,7 +181,6 @@ fonttools = "fontTools"
 ipython = "IPython"
 matplotlib-inline = "matplotlib_inline"
 scikit-learn = "sklearn"
-pundamilia = "milia"
 lets-plot = "lets_plot"
 great-tables = "great_tables"
 vl-convert-python = "vl_convert"

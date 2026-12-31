@@ -334,9 +334,6 @@ plot = [
     { name = "matplotlib" },
     { name = "matplotlib-inline" },
 ]
-posts = [
-    { name = "pundamilia" },
-]
 statespace = [
     { name = "pymc-extras" },
 ]
@@ -379,7 +376,6 @@ requires-dist = [
     { name = "numpyro", marker = "extra == 'numpyro'", specifier = ">=0.23.0" },
     { name = "nutpie", marker = "extra == 'nutpie'", specifier = ">=0.16.11" },
     { name = "pandas", specifier = ">=2.2.3" },
-    { name = "pundamilia", marker = "extra == 'posts'", specifier = ">=0.1.1" },
     { name = "pyarrow", marker = "extra == 'data'", specifier = ">=17.0.0" },
     { name = "pymc", specifier = ">=6.5.1" },
     { name = "pymc-extras", marker = "extra == 'statespace'", specifier = ">=0.20.0" },
@@ -393,7 +389,7 @@ requires-dist = [
     { name = "vl-convert-python", marker = "extra == 'notebooks'", specifier = ">=1.8.0" },
     { name = "xarray", specifier = ">=2024.6" },
 ]
-provides-extras = ["plot", "data", "posts", "nutpie", "numpyro", "statespace", "notebooks"]
+provides-extras = ["plot", "data", "nutpie", "numpyro", "statespace", "notebooks"]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2796,23 +2792,6 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/20/e5/16ff212c1e452235a90aeb09066144d0c5a6a8c0834397e03f5224495c4e/ptyprocess-0.7.0.tar.gz", hash = "sha256:5c5d0a3b48ceee0b48485e0c26037c0acd7d29765ca3fbb5cb3831d347423220", size = 70762, upload-time = "2020-12-28T15:15:30.155Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/22/a6/858897256d0deac81a172289110f31629fc4cee19b6f01283303e18c8db3/ptyprocess-0.7.0-py2.py3-none-any.whl", hash = "sha256:4b41f3967fce3af57cc7e94b888626c18bf37a083e3651ca8feeb66d492fef35", size = 13993, upload-time = "2020-12-28T15:15:28.35Z" },
-]
-
-[[package]]
-name = "pundamilia"
-version = "0.1.1"
-source = { registry = "https://pypi.org/simple" }
-dependencies = [
-    { name = "joblib" },
-    { name = "numpy" },
-    { name = "pandas" },
-    { name = "pydantic" },
-    { name = "scikit-learn" },
-    { name = "scipy" },
-]
-sdist = { url = "https://files.pythonhosted.org/packages/b5/35/53a66a6e2d80c18b5583ec02312ddfd22dcc0d780734b27d6203b5ec9485/pundamilia-0.1.1.tar.gz", hash = "sha256:60f2d8f337dca110e4db56e9aea16307b92c2bb7fd2db073defff143c0fefdcc", size = 490410, upload-time = "2026-11-13T15:18:18.242Z" }
-wheels = [
-    { url = "https://files.pythonhosted.org/packages/93/82/079f6fd0826d066bd2210c8644168d684cfc51f666c4df8227500b8076e1/pundamilia-0.1.1-py3-none-any.whl", hash = "sha256:95ac49220bec93b7b0f767aedee91c494cde96e8bbde0bd20b5e9889dce60709", size = 246676, upload-time = "2026-11-13T15:18:16.814Z" },
 ]
 
 [[package]]

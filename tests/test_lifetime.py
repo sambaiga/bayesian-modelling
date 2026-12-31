@@ -2,7 +2,7 @@ import numpy as np
 import pymc as pm
 import pytest
 
-from bayes import lifetime
+from application.battery import lifetime
 
 
 def test_exposure_counts_a_failed_machine_only_until_its_day_of_failure():

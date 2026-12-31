@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import load, onset
+from application.agriculture import load, onset
 
 LENGTH = onset.LOOKBACK_DAYS + onset.WINDOW_DAYS + onset.LOOKAHEAD_DAYS
 

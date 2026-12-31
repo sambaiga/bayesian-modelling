@@ -1,6 +1,6 @@
 import pandas as pd
 
-from bayes import lifetime, priors
+from application.battery import lifetime, priors
 from bayes.plot import tiles
 
 
@@ -18,7 +18,7 @@ def test_failure_rate_prior_table_gives_the_mean_life_and_the_weight():
 def test_the_complete_pooling_table_agrees_with_the_model_priors():
     from sklearn.preprocessing import StandardScaler
 
-    from bayes.regression import hierarchical as hier
+    from application.battery import hierarchical as hier
 
     frame = pd.DataFrame(
         {"cell": ["a"] * 3, "CellType": "X", "cycle": [1.0, 2.0, 3.0], "y": [0.8, 0.7, 0.6], "f": [0.1, 0.2, 0.3]}

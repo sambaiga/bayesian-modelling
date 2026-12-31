@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from bayes.data import calce
+from application.battery import calce
 
 
 def test_rank_candidates_puts_a_trend_first_and_drops_constant_and_capacity_columns(tmp_path):

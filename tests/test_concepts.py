@@ -2,7 +2,9 @@ import matplotlib as mpl
 import numpy as np
 import pytest
 
-from bayes.plot import concepts, hierarchy, icons
+from application.battery.plot import hierarchy
+from application.diagrams import concepts
+from bayes.plot import icons
 from bayes.plot.inline import diagram_svg
 
 CELLS = {"A_1": "A", "A_2": "A", "A_3": "A", "B_1": "B", "B_2": "B"}
@@ -141,7 +143,7 @@ def test_the_workflow_colours_only_the_steps_of_the_post_and_refuses_a_missing_s
 
 
 def test_generative_story_names_the_three_parts_and_marks_the_observed_count():
-    from bayes.plot import learning
+    from application.diagrams import learning
 
     found = texts(learning.generative_story(observed=1))
     assert "Prior belief" in found and "Failures" in found and any("Observed: d = 1" in text for text in found)
@@ -149,14 +151,14 @@ def test_generative_story_names_the_three_parts_and_marks_the_observed_count():
 
 
 def test_sampler_walk_marks_the_tuning_steps_and_the_kept_draws():
-    from bayes.plot import learning
+    from application.diagrams import learning
 
     found = texts(learning.sampler_walk())
     assert "Tuning" in found and "Kept draws" in found and "Posterior" in found
 
 
 def test_signals_to_features_names_the_four_diagnostics_and_the_model_structure_its_four_steps():
-    from bayes.plot import signals
+    from application.diagrams import signals
 
     found = texts(signals.signals_to_features())
     assert "Four diagnostics of the cycle" in found and "Charging current" in found and "Discharge voltage" in found

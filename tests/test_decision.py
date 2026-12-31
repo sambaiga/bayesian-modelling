@@ -1,7 +1,7 @@
 import numpy as np
 import pytest
 
-from bayes.climate import decision
+from application.agriculture import decision
 
 
 def test_the_loss_of_a_day_is_the_false_start_before_the_onset_and_the_delay_after_it():

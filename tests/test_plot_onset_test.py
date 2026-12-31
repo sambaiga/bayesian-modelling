@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from bayes.plot import onset_test as figures
+from application.agriculture.plot import onset_test as figures
 from bayes.plot.inline import inline_svg
 
 
@@ -23,7 +23,7 @@ def test_skill_by_day_marks_the_best_day_and_the_zero_line():
 
 
 def test_pit_ecdf_draws_the_band_the_curve_and_the_zero_line():
-    from bayes.climate import onset_scores
+    from application.agriculture import onset_scores
 
     pit = np.random.default_rng(1).uniform(size=300)
     grid, difference = onset_scores.pit_ecdf_difference(pit, 51)

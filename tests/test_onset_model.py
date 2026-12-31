@@ -4,8 +4,8 @@ import pytest
 from scipy.stats import weibull_min
 import xarray as xr
 
+from application.agriculture import model as totals, onset_model as om
 from bayes import inference
-from bayes.climate import model as totals, onset_model as om
 
 
 def records(regions: int = 2, seasons: int = 12, seed: int = 0, censored: float = 0.25) -> pd.DataFrame:
@@ -307,7 +307,7 @@ def test_the_censored_counts_follow_the_probability_of_a_time_beyond_the_window(
 
 
 def onset_days() -> float:
-    from bayes.climate import onset
+    from application.agriculture import onset
 
     return float(onset.WINDOW_DAYS)
 

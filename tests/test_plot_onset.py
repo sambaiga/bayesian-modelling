@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 
-from bayes.plot import onset
+from application.agriculture.plot import onset
 from bayes.plot.inline import inline_svg
 
 
@@ -70,7 +70,7 @@ def test_relation_rings_and_names_the_marked_season_in_its_own_panel_and_draws_n
 
 
 def test_loss_curve_marks_the_best_day_the_plateau_and_the_median_and_draws_no_orange():
-    from bayes.climate import decision
+    from application.agriculture import decision
 
     draws = np.random.default_rng(0).gamma(6.0, 7.0, 4000)
     days = np.arange(0.0, 93.0)

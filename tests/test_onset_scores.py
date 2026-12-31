@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import onset_scores as scores
+from application.agriculture import onset_scores as scores
 
 DAYS = np.array([10.0, 20.0, 30.0])
 

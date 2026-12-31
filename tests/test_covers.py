@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.plot import covers
+from application.diagrams import covers
 
 
 def texts(fig) -> list[str]:

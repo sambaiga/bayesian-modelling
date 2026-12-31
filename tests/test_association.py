@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import association
+from bayes import association
 
 
 def test_a_linear_relation_has_distance_correlation_one_and_no_gap_to_pearson():

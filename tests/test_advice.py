@@ -3,7 +3,7 @@ import pandas as pd
 import pymc as pm
 import pytest
 
-from bayes.climate import advice, onset_model as om
+from application.agriculture import advice, onset_model as om
 
 
 def record() -> pd.DataFrame:

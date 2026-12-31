@@ -27,6 +27,6 @@ deps:  ## Unused and missing dependencies
 	uv run deptry .
 
 docstrings:  ## Docstring coverage and Google sections (files of config/docstring-baseline.txt are exempt)
-	uv run python scripts/check_docstrings.py --fail-under 90 $$(git ls-files 'bayes/*.py' 'scripts/*.py' | grep -vxFf config/docstring-baseline.txt)
+	uv run python scripts/check_docstrings.py --fail-under 90 $$(git ls-files 'bayes/*.py' 'application/*.py' 'scripts/*.py' | grep -vxFf config/docstring-baseline.txt)
 
 check: lint typecheck deps docstrings test  ## Everything CI runs

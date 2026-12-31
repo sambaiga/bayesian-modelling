@@ -3,7 +3,7 @@ import pandas as pd
 import pytest
 from scipy import integrate, special
 
-from bayes import survival
+from application.battery import survival
 
 
 def frame() -> pd.DataFrame:

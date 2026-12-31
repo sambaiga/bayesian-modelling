@@ -6,8 +6,8 @@ import pytest
 from sklearn.preprocessing import StandardScaler
 import xarray as xr
 
+from application.battery import hierarchical as hier
 from bayes import inference
-from bayes.regression import hierarchical as hier
 
 FEATURES = ["a", "b"]
 

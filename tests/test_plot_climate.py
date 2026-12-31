@@ -2,8 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import model
-from bayes.plot import climate
+from application.agriculture import model
+from application.agriculture.plot import climate
 from bayes.plot.inline import inline_svg
 
 

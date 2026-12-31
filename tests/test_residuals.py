@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.regression import residuals
+from application.battery import residuals
 
 
 def plain_autocorrelation(values: np.ndarray, lag: int) -> float:

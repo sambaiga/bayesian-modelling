@@ -21,7 +21,7 @@ from lets_plot import (
 from lets_plot.plot.core import PlotSpec
 import pandas as pd
 
-from .theme import modern_theme, pro_colors
+from bayes.plot.theme import modern_theme, pro_colors
 
 
 def plot_density(

@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import onset_model as om, onset_tables as tables
+from application.agriculture import onset_model as om, onset_tables as tables
 
 
 def season_table() -> pd.DataFrame:

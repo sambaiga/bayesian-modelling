@@ -78,7 +78,7 @@ def test_rank_histogram_rejects_a_flat_array():
 def test_power_scaling_flags_a_prior_and_a_likelihood_that_both_move_the_posterior():
     import pymc as pm
 
-    from bayes import lifetime
+    from application.battery import lifetime
 
     with lifetime.failure_model(4.0, 40.0, 1, 2.85):
         idata = pm.sample(500, tune=500, chains=4, cores=1, random_seed=1, progressbar=False)

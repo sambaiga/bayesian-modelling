@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes import baseline, survival
+from application.battery import baseline, survival
 
 
 def make(slopes: dict[str, float], knee: dict[str, float] | None = None, noise: float = 0.0, seed: int = 0):

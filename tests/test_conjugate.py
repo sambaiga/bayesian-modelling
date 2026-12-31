@@ -2,7 +2,8 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import conjugate, onset_model
+from application.agriculture import onset_model
+from bayes import conjugate
 
 
 def planted(slope: float, noise: float, count: int = 40, seed: int = 3) -> tuple[np.ndarray, np.ndarray]:

@@ -23,8 +23,8 @@ from lets_plot import (
 import numpy as np
 import pandas as pd
 
-from .hierarchy import tint
-from .theme import BLUE, INK, ORANGE, canvas, columns, site_theme
+from bayes.plot.common import tint
+from bayes.plot.theme import BLUE, INK, ORANGE, canvas, columns, site_theme
 
 
 def long_frame(

@@ -4,9 +4,9 @@ import numpy as np
 import pymc as pm
 import pytest
 
-from bayes.climate import onset_model as om
+from application.agriculture import onset_model as om
+from application.battery import hierarchical as hier
 from bayes.inference import dataset
-from bayes.regression import hierarchical as hier
 from tests.test_advice import record
 
 

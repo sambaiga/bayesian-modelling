@@ -2,7 +2,7 @@ import numpy as np
 import pandas as pd
 import pytest
 
-from bayes.climate import indices, seasons
+from application.agriculture import indices, seasons
 
 TEXT = """ 1950 2023
  2008   0.1   0.2   0.3   0.4   0.5   0.6   0.7   0.8   0.9   1.0   1.1   1.2
@@ -63,7 +63,7 @@ def test_join_indices_keeps_the_seasons_that_have_an_index():
 
 
 def test_the_shipped_rainfall_gives_forty_four_complete_seasons_for_each_of_six_regions():
-    from bayes.climate import load
+    from application.agriculture import load
 
     totals = seasons.seasonal_totals(load.regional_rainfall())
     counts = totals.groupby("region").size()
@@ -74,7 +74,7 @@ def test_the_shipped_rainfall_gives_forty_four_complete_seasons_for_each_of_six_
 
 
 def test_the_index_cache_is_written_once_and_read_back(tmp_path, monkeypatch):
-    from bayes.climate import load
+    from application.agriculture import load
 
     calls = []
     monkeypatch.setattr(load, "fetch_index", lambda url, timeout=60: calls.append(url) or indices.parse_monthly(TEXT))

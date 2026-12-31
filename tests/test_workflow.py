@@ -4,9 +4,9 @@ import numpy as np
 import pymc as pm
 import pytest
 
+from application.agriculture import model as climate_model
+from application.battery import hierarchical
 from bayes import workflow
-from bayes.climate import model as climate_model
-from bayes.regression import hierarchical
 
 SETTINGS = {"draws": 100, "tune": 100, "chains": 2}
 
