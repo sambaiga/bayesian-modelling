@@ -105,5 +105,30 @@ def test_refit_failed_refuses_a_fold_that_still_fails(tmp_path, monkeypatch):
     table = record()
     folds.leave_one_season_out(table, tmp_path, FAST, seed=1, forecast_draws=20, seasons=[2001])
     monkeypatch.setattr(folds, "failed", lambda report: True)
-    with pytest.raises(ValueError, match="still fails"):
+    with pytest.raises(ValueError, match="still fail"):
         folds.refit_failed(table, tmp_path, FAST, seed=1, forecast_draws=20)
+
+
+def test_refit_failed_runs_a_longer_chain_when_the_first_refit_still_fails_and_saves_the_passing_folds(
+    tmp_path, monkeypatch
+):
+    table = record()
+    folds.leave_one_season_out(table, tmp_path, FAST, seed=1, forecast_draws=20, seasons=[2001, 2005])
+    for season in (2001, 2005):
+        stored = np.load(tmp_path / f"forecast-{season}.npz")
+        np.savez(
+            tmp_path / f"forecast-{season}.npz", forecast=stored["forecast"], report=np.array([9.0, 1.5, 7.0, 0.1])
+        )
+    tunes = []
+    real = folds.fit_fold
+
+    def spy(table, season, settings, seed, forecast_draws):
+        tunes.append((season, settings["tune"]))
+        forecast, report = real(table, season, settings, seed, forecast_draws)
+        return forecast, {**report, "divergences": 0.0 if season == 2001 or settings["tune"] > FAST["tune"] else 9.0}
+
+    monkeypatch.setattr(folds, "fit_fold", spy)
+    monkeypatch.setattr(folds, "failed", lambda report: report["divergences"] > 0)
+    folds.refit_failed(table, tmp_path, FAST, seed=1, forecast_draws=20)
+    assert (2005, 2 * FAST["tune"]) in tunes and (2001, 2 * FAST["tune"]) not in tunes
+    assert list(pd.read_csv(tmp_path / "refits.csv")["season"]) == [2001, 2005]

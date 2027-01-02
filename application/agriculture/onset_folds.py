@@ -173,9 +173,10 @@ def refit_failed(
 ) -> pd.DataFrame:
     """Refit the stored folds that fail the diagnostics, with a higher target acceptance rate and a new seed.
 
-    The rule is fixed before any score is computed: a fold is refitted once, at a target acceptance rate of
-    :data:`REFIT_TARGET_ACCEPT`, and the refitted fold replaces the first in its file. The diagnostics of both
-    passes are written to ``refits.csv`` in the folder, and a season that is already in that file is not refitted again.
+    The rule is fixed before any score is computed: a fold is refitted at a target acceptance rate of
+    :data:`REFIT_TARGET_ACCEPT`, with twice the tuning and draws if that still fails, and the refitted fold
+    replaces the first in its file. The diagnostics of both passes are written to ``refits.csv`` in the folder,
+    and a season that is already in that file is not refitted again.
 
     Args:
         table: Rows with ``region``, ``season``, ``time``, ``event`` and ``dmi``.
@@ -188,13 +189,14 @@ def refit_failed(
         One row for each refitted season with the diagnostics before and after.
 
     Raises:
-        ValueError: If a fold still fails after its refit.
+        ValueError: If a fold still fails after its refit; the folds that passed are saved first.
     """
     settings = FIT if settings is None else settings
     path = folder / "refits.csv"
     done = pd.read_csv(path) if path.exists() else pd.DataFrame()
     seen = set(done["season"]) if len(done) else set()
     rows = done.to_dict("records")
+    unresolved: list[tuple[int, dict[str, float]]] = []
     for file in sorted(folder.glob("forecast-*.npz")):
         season = int(file.stem.split("-")[1])
         stored = np.load(file)
@@ -202,11 +204,14 @@ def refit_failed(
         first = dict(zip(REPORT_KEYS, values, strict=True))
         if season in seen or not failed(first):
             continue
-        forecast, after = fit_fold(
-            table, season, {**settings, "target_accept": REFIT_TARGET_ACCEPT}, seed + int(season) + 1000, forecast_draws
-        )
+        refit = {**settings, "target_accept": REFIT_TARGET_ACCEPT}
+        forecast, after = fit_fold(table, season, refit, seed + int(season) + 1000, forecast_draws)
+        if failed(after):  # one longer run with the same step rule before the fold is given up
+            longer = {**refit, "tune": 2 * refit["tune"], "draws": 2 * refit["draws"]}
+            forecast, after = fit_fold(table, season, longer, seed + int(season) + 2000, forecast_draws)
         if failed(after):
-            raise ValueError(f"the fold of {season} still fails the diagnostics after its refit: {after}")
+            unresolved.append((season, after))
+            continue
         np.savez(file, forecast=forecast.astype(np.float32), report=np.array(list(after.values())))
         rows.append(
             {
@@ -225,4 +230,6 @@ def refit_failed(
     frame = pd.DataFrame(rows)
     if len(frame):
         frame.to_csv(path, index=False)
+    if unresolved:
+        raise ValueError(f"these folds still fail the diagnostics after their refit: {unresolved}")
     return frame
