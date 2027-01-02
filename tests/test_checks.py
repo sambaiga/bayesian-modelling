@@ -129,3 +129,17 @@ def test_bootstrap_value_brackets_the_value_of_the_whole_sample_and_is_wider_wit
     assert (out["lower"].to_numpy() < whole + 0.05).all() and (out["upper"].to_numpy() > whole - 0.05).all()
     few = checks.bootstrap_value(rows[rows["season"] < 8], ratios, seed=1, draws=300)
     assert ((few["upper"] - few["lower"]).to_numpy() > (out["upper"] - out["lower"]).to_numpy()).all()
+
+
+def test_a_training_rate_below_the_ratio_makes_climatology_pay_the_events_and_changes_the_value():
+    generator = np.random.default_rng(1)
+    rows = pd.DataFrame({"season": np.repeat(np.arange(30), 3), "probability": generator.uniform(0.05, 0.95, 90)})
+    rows["event"] = (generator.uniform(size=90) < rows["probability"]).astype(float)
+    ratios = np.array([0.3])
+    own = checks.bootstrap_value(rows, ratios, seed=1, draws=50)
+    fixed = checks.bootstrap_value(rows, ratios, seed=1, draws=50, reference_rate=0.05)
+    assert fixed["median"].iloc[0] != pytest.approx(own["median"].iloc[0])
+    frame = checks.value_frame(rows.assign(method="Model"), ratios, reference_rate=0.05)
+    base = rows["event"].mean()
+    expense = np.mean(np.where(rows["probability"] > 0.3, 0.3, rows["event"]))
+    assert frame["value"].iloc[0] == pytest.approx((base - expense) / (base - base * 0.3))

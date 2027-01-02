@@ -11,13 +11,18 @@ import pandas as pd
 from twiga.core.metrics.decision import cost_loss_expense, relative_economic_value_curve
 
 
-def value_frame(windows: pd.DataFrame, ratios: np.ndarray, threshold: float) -> pd.DataFrame:
+def value_frame(
+    windows: pd.DataFrame, ratios: np.ndarray, threshold: float, reference_rate: float | None = None
+) -> pd.DataFrame:
     """The mean expense and the relative economic value of every strategy for each number of cycles seen.
 
     Args:
         windows: Scored cycles with ``strategy``, ``cycles_seen``, ``soh`` and ``p_below``.
         ratios: Cost-loss ratios, each between 0 and 1.
         threshold: End-of-life state of health in percent; a cycle with a state of health below it is an event.
+        reference_rate: Share of events in the training cycles. Climatology, the decision taken without the forecast,
+            acts always when this rate exceeds the cost-loss ratio and never otherwise. Without it the rate of the
+            scored cycles is used, which is known only afterwards and favours the reference.
 
     Returns:
         Rows with ``strategy``, ``cycles_seen``, ``ratio``, ``expense`` and ``value``, the expense in units of the loss
@@ -33,7 +38,7 @@ def value_frame(windows: pd.DataFrame, ratios: np.ndarray, threshold: float) -> 
                 {
                     "ratio": ratios,
                     "expense": cost_loss_expense(probability, event, ratios) / len(rows),
-                    "value": relative_economic_value_curve(probability, event, ratios)[1],
+                    "value": relative_economic_value_curve(probability, event, ratios, reference_rate)[1],
                     "strategy": strategy,
                     "cycles_seen": seen,
                 }

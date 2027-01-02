@@ -97,3 +97,31 @@ def test_leave_future_out_by_arviz_agrees_with_the_refit_at_every_origin_and_ref
     exact = lfo_cv(idata, method="exact", **common)
     assert abs(float(approx.elpd) - float(exact.elpd)) < 3 * float(exact.se)
     assert approx.n_refits <= exact.n_refits
+
+
+def test_the_summed_log_likelihood_with_an_exposure_equals_the_log_probability_of_the_model():
+    data, _ = counting.simulate_counts(3, 6, np.random.default_rng(2))
+    exposure = np.random.default_rng(3).uniform(0.5, 2.0, data.shape)
+    model = counting.pooled_count_model(data, exposure)
+    idata = workflow.fit(model, seed=1, draws=20, tune=100, chains=2)
+    per_period = counting.count_log_likelihood(idata.posterior, data, exposure)
+    first = idata.posterior.isel(chain=0, draw=0)
+    point = {
+        "mu": float(first["mu"]),
+        "dispersion_log__": float(np.log(first["dispersion"])),
+        "tau_log__": float(np.log(first["tau"])),
+        "offset": first["offset"].to_numpy(),
+    }
+    total = float(model.compile_logp(vars=[model["counts"]], sum=True)(point))
+    assert float(per_period.isel(chain=0, draw=0).sum()) == pytest.approx(total, rel=1e-9)
+    assert not np.allclose(per_period, counting.count_log_likelihood(idata.posterior, data))
+
+
+def test_the_refits_split_the_exposure_with_the_counts_and_a_scalar_exposure_is_the_same_as_ones():
+    data = np.arange(12).reshape(6, 2)
+    exposure = np.linspace(1.0, 2.0, 12).reshape(6, 2)
+    (train, train_exposure), (held, held_exposure) = counting.CountRefits(data, exposure).sel_observations([4, 5])
+    assert train.shape == train_exposure.shape == (4, 2) and held.shape == held_exposure.shape == (2, 2)
+    assert np.array_equal(held_exposure, exposure[4:]) and np.array_equal(held, data[4:])
+    (_, ones), _ = counting.CountRefits(data).sel_observations([5])
+    assert np.array_equal(ones, np.ones((5, 2)))
