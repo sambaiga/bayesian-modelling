@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import numpy as np
 import pandas as pd
+from twiga.core.metrics.parametric import brier_score
 
 from application.agriculture import decision
 from application.agriculture.onset import WINDOW_DAYS
@@ -75,23 +76,31 @@ def outcome_by_day(time: np.ndarray, event: np.ndarray, days: np.ndarray = DAYS)
     return (event[:, None] & (time[:, None] <= np.asarray(days, dtype=float)[None, :])).astype(float)
 
 
-def brier_by_day(probability: np.ndarray, outcome: np.ndarray) -> np.ndarray:
-    """Mean squared difference between the forecast probability and the outcome on each day.
+def brier_by_day(samples: np.ndarray, time: np.ndarray, event: np.ndarray, days: np.ndarray = DAYS) -> np.ndarray:
+    """Brier score of the event "the onset has come by the day" on each day, computed by twiga.
+
+    The score is twiga's ``brier_score`` (Brier, 1950) applied to the draws. A season without an onset is known to have
+    had none by any day of the window, so its onset is taken as infinite here and is a plain zero for every day.
 
     Args:
-        probability: Forecast probabilities, shape ``(rows, days)``.
-        outcome: Outcomes, same shape.
+        samples: Draws of the onset, shape ``(rows, draws)``, in days elapsed; ``inf`` for a draw without an onset. The
+            climatology is scored by giving the onsets of the other seasons as the draws.
+        time: Days elapsed of each record, shape ``(rows,)``.
+        event: Whether an onset was seen.
+        days: Days at which to evaluate.
 
     Returns:
-        The Brier score of each day, shape ``(days,)``.
+        The Brier score of each day, shape ``(len(days),)``.
 
     Raises:
-        ValueError: If the shapes differ.
+        ValueError: If ``samples`` is not two-dimensional or its rows do not match the records.
     """
-    probability, outcome = np.asarray(probability, dtype=float), np.asarray(outcome, dtype=float)
-    if probability.shape != outcome.shape:
-        raise ValueError("probability and outcome must have the same shape")
-    return ((probability - outcome) ** 2).mean(axis=0)
+    samples = np.asarray(samples, dtype=float)
+    time, event = np.asarray(time, dtype=float), np.asarray(event, dtype=bool)
+    if samples.ndim != 2 or samples.shape[0] != time.shape[0] or event.shape != time.shape:
+        raise ValueError("samples need one row for each record, with as many records in time and event")
+    true = np.where(event, time, np.inf)
+    return np.array([float(brier_score(true, samples.T, float(day))) for day in np.asarray(days, dtype=float)])
 
 
 def skill(score: np.ndarray, reference: np.ndarray) -> np.ndarray:
