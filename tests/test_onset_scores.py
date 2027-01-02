@@ -29,12 +29,29 @@ def test_outcome_by_day_is_zero_for_a_season_without_an_onset():
     assert outcome.tolist() == [[0.0, 1.0, 1.0], [0.0, 0.0, 0.0]]
 
 
-def test_the_brier_score_is_zero_for_a_perfect_forecast_and_the_hand_value_otherwise():
-    outcome = np.array([[0.0, 1.0], [0.0, 1.0]])
-    assert scores.brier_by_day(outcome, outcome).tolist() == [0.0, 0.0]
-    assert scores.brier_by_day(np.full((2, 2), 0.5), outcome).tolist() == [0.25, 0.25]
-    with pytest.raises(ValueError, match="same shape"):
-        scores.brier_by_day(outcome, outcome[:1])
+def test_brier_by_day_matches_the_hand_value_for_two_records():
+    draws = np.array([[5.0, 15.0, 25.0, 100.0], [np.inf] * 4])
+    score = scores.brier_by_day(draws, np.array([12.0, 92.0]), np.array([True, False]), DAYS)
+    assert score.tolist() == pytest.approx([0.25**2 / 2, 0.5**2 / 2, 0.25**2 / 2])  # the second record is a plain zero
+
+
+def test_brier_by_day_is_the_mean_squared_difference_of_the_probability_and_the_outcome():
+    generator = np.random.default_rng(3)
+    draws = generator.gamma(4.0, 12.0, size=(30, 200))
+    time = generator.gamma(4.0, 12.0, size=30)
+    event = time < 92.0
+    days = np.arange(1.0, 93.0)
+    by_the_definition = ((scores.probability_by_day(draws, days) - scores.outcome_by_day(time, event, days)) ** 2).mean(
+        axis=0
+    )
+    assert np.allclose(scores.brier_by_day(draws, time, event, days), by_the_definition, atol=1e-12)
+
+
+def test_brier_by_day_refuses_draws_that_do_not_match_the_records():
+    with pytest.raises(ValueError, match="one row for each record"):
+        scores.brier_by_day(np.ones((2, 3)), np.ones(3), np.ones(3, dtype=bool), DAYS)
+    with pytest.raises(ValueError, match="one row for each record"):
+        scores.brier_by_day(np.ones(3), np.ones(3), np.ones(3, dtype=bool), DAYS)
 
 
 def test_skill_is_positive_for_a_better_forecast_and_nan_where_the_reference_is_perfect():

@@ -22,25 +22,6 @@ def test_bootstrap_skill_rejects_mismatched_or_empty_input():
         checks.bootstrap_skill(np.array([]), np.array([]))
 
 
-def test_brier_decomposition_matches_the_score_for_probabilities_that_sit_on_bin_values():
-    probability = np.array([0.2] * 10 + [0.8] * 10)
-    event = np.array([1] * 2 + [0] * 8 + [1] * 6 + [0] * 4, dtype=float)
-    out = checks.brier_decomposition(probability, event, np.array([0.0, 0.5, 1.0001]))
-    assert out["brier"] == pytest.approx(out["reliability"] - out["resolution"] + out["uncertainty"])
-    assert out["reliability"] == pytest.approx(
-        ((0.2 - 0.2) ** 2 + (0.8 - 0.6) ** 2) / 2
-    )  # the second bin is over-confident
-    assert out["rate"] == pytest.approx(0.4)
-
-
-def test_a_climatological_forecast_has_no_resolution_and_a_perfect_one_no_reliability_gap():
-    event = np.array([1.0, 0.0, 0.0, 1.0])
-    flat = checks.brier_decomposition(np.full(4, 0.5), event, np.array([0.0, 1.0001]))
-    assert flat["resolution"] == pytest.approx(0.0) and flat["reliability"] == pytest.approx(0.0)
-    sharp = checks.brier_decomposition(event, event, np.array([0.0, 0.5, 1.0001]))
-    assert sharp["brier"] == 0.0 and sharp["reliability"] == 0.0 and sharp["resolution"] == pytest.approx(0.25)
-
-
 def test_reliability_points_report_the_mean_probability_and_frequency_of_each_populated_bin():
     out = checks.reliability_points(np.array([0.1, 0.3, 0.9]), np.array([0.0, 1.0, 1.0]), np.array([0.0, 0.5, 1.0001]))
     assert out["forecast"].tolist() == pytest.approx([0.2, 0.9]) and out["observed"].tolist() == [0.5, 1.0]

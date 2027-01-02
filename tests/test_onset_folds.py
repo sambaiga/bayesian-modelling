@@ -37,6 +37,8 @@ def test_leave_one_season_out_returns_one_forecast_row_for_each_held_out_region_
     assert list(result.frame["region"]) == ["A", "B", "A", "B"]
     assert result.draws.shape == (4, 20) and np.all(result.draws > 0)
     assert list(result.diagnostics["season"]) == [2001, 2005]
+    assert list(result.diagnostics.columns) == ["season", *folds.REPORT_KEYS]
+    assert result.diagnostics["bfmi_min"].between(0.0, 5.0).all()
     assert sorted(path.name for path in tmp_path.iterdir()) == ["forecast-2001.npz", "forecast-2005.npz"]
     again = folds.leave_one_season_out(table, tmp_path, FAST, seed=99, forecast_draws=20, seasons=[2001, 2005])
     assert np.allclose(again.draws, result.draws, rtol=1e-5)  # read from the files: another seed changes nothing
@@ -58,3 +60,50 @@ def test_the_index_of_the_held_out_season_is_standardised_with_the_training_seas
     per_season = train.drop_duplicates("season")["dmi"].to_numpy()
     expected = (held_out["dmi"].to_numpy() - per_season.mean()) / per_season.std(ddof=1)
     assert np.allclose(data["test_x"], expected)
+
+
+def test_a_fold_stored_before_the_energy_check_was_kept_reads_with_a_missing_bfmi(tmp_path):
+    table = record()
+    folds.leave_one_season_out(table, tmp_path, FAST, seed=1, forecast_draws=20, seasons=[2001])
+    stored = np.load(tmp_path / "forecast-2001.npz")
+    np.savez(tmp_path / "forecast-2001.npz", forecast=stored["forecast"], report=stored["report"][:3])
+    again = folds.leave_one_season_out(table, tmp_path, FAST, seed=1, forecast_draws=20, seasons=[2001])
+    assert np.isnan(again.diagnostics["bfmi_min"]).all() and again.diagnostics["divergences"].notna().all()
+
+
+@pytest.mark.parametrize(
+    ("report", "expected"),
+    [
+        ({"divergences": 0, "r_hat": 1.005, "ess_bulk": 900.0, "bfmi_min": 0.9}, False),
+        ({"divergences": 1, "r_hat": 1.005, "ess_bulk": 900.0, "bfmi_min": 0.9}, True),
+        ({"divergences": 0, "r_hat": 1.011, "ess_bulk": 900.0, "bfmi_min": 0.9}, True),
+        ({"divergences": 0, "r_hat": 1.005, "ess_bulk": 399.0, "bfmi_min": 0.9}, True),
+        ({"divergences": 0, "r_hat": 1.005, "ess_bulk": 900.0, "bfmi_min": 0.2}, True),
+        ({"divergences": 0, "r_hat": 1.005, "ess_bulk": 900.0, "bfmi_min": float("nan")}, False),
+    ],
+)
+def test_a_fold_fails_on_a_divergence_a_high_rhat_a_low_ess_or_a_low_bfmi_and_not_on_a_missing_bfmi(report, expected):
+    assert folds.failed(report) is expected
+
+
+def test_refit_failed_replaces_a_failing_fold_once_and_keeps_both_reports(tmp_path, monkeypatch):
+    table = record()
+    folds.leave_one_season_out(table, tmp_path, FAST, seed=1, forecast_draws=20, seasons=[2001, 2005])
+    stored = np.load(tmp_path / "forecast-2005.npz")
+    np.savez(tmp_path / "forecast-2005.npz", forecast=stored["forecast"], report=np.array([1000.0, 1.5, 7.0, 0.1]))
+    monkeypatch.setattr(folds, "failed", lambda report: report["divergences"] > 100)
+    frame = folds.refit_failed(table, tmp_path, FAST, seed=1, forecast_draws=20)
+    assert list(frame["season"]) == [2005]
+    assert frame["divergences_first"].iloc[0] == 1000 and frame["r_hat_first"].iloc[0] == 1.5
+    assert frame["target_accept_refit"].iloc[0] == folds.REFIT_TARGET_ACCEPT
+    assert np.load(tmp_path / "forecast-2005.npz")["report"][0] < 100  # the refitted fold is in the file
+    again = folds.refit_failed(table, tmp_path, FAST, seed=1, forecast_draws=20)
+    assert list(again["season"]) == [2005]  # a season in refits.csv is not refitted again
+
+
+def test_refit_failed_refuses_a_fold_that_still_fails(tmp_path, monkeypatch):
+    table = record()
+    folds.leave_one_season_out(table, tmp_path, FAST, seed=1, forecast_draws=20, seasons=[2001])
+    monkeypatch.setattr(folds, "failed", lambda report: True)
+    with pytest.raises(ValueError, match="still fails"):
+        folds.refit_failed(table, tmp_path, FAST, seed=1, forecast_draws=20)

@@ -51,38 +51,6 @@ def bootstrap_skill(
     return 1.0 - score.mean() / reference.mean(), float(np.quantile(boot, margin)), float(np.quantile(boot, 1 - margin))
 
 
-def brier_decomposition(probability: np.ndarray, event: np.ndarray, edges: np.ndarray) -> dict[str, float]:
-    """Reliability, resolution and uncertainty of the Brier score for forecasts grouped in bins of the probability.
-
-    The score equals ``reliability - resolution + uncertainty`` up to the spread of the probabilities inside a bin
-    (Murphy, 1973).
-
-    Args:
-        probability: Forecast probabilities.
-        event: Outcomes, 0 or 1.
-        edges: Increasing edges of the bins, the last one above every probability.
-
-    Returns:
-        ``brier`` (exact), ``reliability``, ``resolution``, ``uncertainty`` and ``rate`` of the event.
-    """
-    probability, event = np.asarray(probability, dtype=float), np.asarray(event, dtype=float)
-    rate = float(event.mean())
-    which = np.digitize(probability, edges) - 1
-    reliability = resolution = 0.0
-    for index in range(len(edges) - 1):
-        members = which == index
-        if members.any():
-            reliability += members.sum() * (probability[members].mean() - event[members].mean()) ** 2
-            resolution += members.sum() * (event[members].mean() - rate) ** 2
-    return {
-        "brier": float(np.mean((probability - event) ** 2)),
-        "reliability": reliability / probability.size,
-        "resolution": resolution / probability.size,
-        "uncertainty": rate * (1.0 - rate),
-        "rate": rate,
-    }
-
-
 def reliability_points(probability: np.ndarray, event: np.ndarray, edges: np.ndarray) -> pd.DataFrame:
     """Mean forecast probability and observed frequency in each bin, for a reliability diagram.
 
